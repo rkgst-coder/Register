@@ -38,11 +38,12 @@ function openDate(id) {
   Sheets.open('shDate');
 }
 $('deSave').addEventListener('click', () => {
+  const quiet = AutoSheet.takeQuiet('shDate');   // v2.38.1: saved in the background — keep the editor open
   const d = records[editDateId]; if (!d) return;
   d.label = $('deLabel').value.trim() || d.label; d.when = $('deWhen').value || d.when || ''; d.repeat = $('deRepeat').value; d.cat = $('deCat').value; if (d.when) delete d.needsDetail;
   { const L = +$('deLead').value; if (L) d.lead = L; else delete d.lead; }
   const doc = d.docRef && records[d.docRef]; if (doc && d.when && dateCat(d) === 'docexp' && doc.expiry !== d.when) { doc.expiry = d.when; put(doc, { render: false }); }
-  put(d); Sheets.close('shDate'); toast('Saved.');
+  put(d); if (quiet) { AutoSheet.kept('shDate'); return; } Sheets.close('shDate'); toast('Saved.');
 });
 $('deDelete').addEventListener('click', () => { const id = editDateId; Sheets.close('shDate', true); deleteWithUndo(id); });
 $('deTask').addEventListener('click', () => { const d = records[editDateId]; if (!d) return; const tk = dateTask(d); Sheets.close('shDate', true); if (tk) { showTab('tasks'); openTaskEditor(tk.id); } else dateToTask(d.id); });
@@ -184,12 +185,13 @@ function openBill(id) {
   Sheets.open('shBill');
 }
 $('beSave').addEventListener('click', () => {
+  const quiet = AutoSheet.takeQuiet('shBill');   // v2.38.1
   const b = records[editBillId]; if (!b) return;
   b.label = $('beLabel').value.trim() || b.label;
   b.amount = calcAmount($('beAmt').value) || 0; b.dueDay = Math.min(31, parseInt($('beDay').value, 10) || 0);
   b.freq = parseInt($('beFreq').value, 10) || 1; b.total = parseInt($('beEmi').value, 10) || 0;
   b.startMonth = $('beStart').value || b.startMonth; b.category = $('beCat').value; b.autoPost = $('bePost').checked;
-  put(b); Sheets.close('shBill'); toast('Saved.');
+  put(b); if (quiet) { AutoSheet.kept('shBill'); return; } Sheets.close('shBill'); toast('Saved.');
 });
 $('beDelete').addEventListener('click', () => { const id = editBillId; Sheets.close('shBill', true); deleteWithUndo(id); });
 

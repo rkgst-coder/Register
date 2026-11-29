@@ -5,7 +5,7 @@
    Settings → Diagnostics → Download log as register-log-YYYY-MM-DD.txt.
    ======================================================================== */
 'use strict';
-const APP_VERSION = '2.38.0';
+const APP_VERSION = '2.38.1';
 /* index.html names the app.js it was built with; a mismatch means one of the two files was not updated */
 const PAGE_VERSION = (document.querySelector('meta[name="app-version"]') || {}).content || '';
 const LOG_KEY = 'r2_log';
@@ -286,8 +286,19 @@ const AutoSheet = {
   vals(id) { return JSON.stringify($$('input,textarea,select', $(id)).filter(x => x.id && x.type !== 'file').map(x => x.type === 'checkbox' ? x.checked : x.value)
     .concat($$('.wrapchips .on, .chips .on', $(id)).map(x => x.textContent))); },
   changed(id) { return this.snap[id] != null && this.vals(id) !== this.snap[id]; },
-  save(id) { this.snap[id] = this.vals(id); $(this.cfg[id]).click(); }
+  save(id) { this.snap[id] = this.vals(id); $(this.cfg[id]).click(); },
+  /* v2.38.1: when Register goes to the background the editor is saved but stays open (before, it was closed) */
+  q: {},
+  quietSave(id) { this.q[id] = true; try { $(this.cfg[id]).click(); } finally { if (this.q[id]) this.q[id] = false; } },
+  takeQuiet(id) { const v = !!this.q[id]; this.q[id] = false; return v; },
+  kept(id) { this.snap[id] = this.vals(id); }                          // what is on screen now is what is saved
 };
+/* v2.38.1: the editor that was open when the decoy screen came up opens again after unlocking */
+const Resume = { at: null,
+  note() { const t = ['shDoc', 'shDate', 'shBill'].filter(id => Sheets.isOpen(id)).pop();
+    this.at = t ? { sheet: t, id: t === 'shDoc' ? editDocId : t === 'shDate' ? editDateId : editBillId } : null; },
+  go() { const r = this.at; this.at = null; if (!r || !r.id || !records[r.id] || records[r.id].deleted) return;
+    setTimeout(() => { try { if (r.sheet === 'shDoc') { showTab('docs'); openDoc(r.id); } else if (r.sheet === 'shDate') { showTab('dates'); openDate(r.id); } else { showTab('dates'); openBill(r.id); } RLOG.info('resumed editor', r.sheet); } catch (e) { RLOG.warn('resume', e.message); } }, 150); } };
 Object.keys(AutoSheet.cfg).forEach(id => {
   Sheets.onOpen[id] = () => { AutoSheet.snap[id] = AutoSheet.vals(id); };
   $(id).addEventListener('click', e => { if (e.target.closest('#' + AutoSheet.cfg[id])) AutoSheet.snap[id] = null; }, true);   // explicit Save: nothing left to do
@@ -2220,11 +2231,12 @@ function openDate(id) {
   Sheets.open('shDate');
 }
 $('deSave').addEventListener('click', () => {
+  const quiet = AutoSheet.takeQuiet('shDate');   // v2.38.1: saved in the background — keep the editor open
   const d = records[editDateId]; if (!d) return;
   d.label = $('deLabel').value.trim() || d.label; d.when = $('deWhen').value || d.when || ''; d.repeat = $('deRepeat').value; d.cat = $('deCat').value; if (d.when) delete d.needsDetail;
   { const L = +$('deLead').value; if (L) d.lead = L; else delete d.lead; }
   const doc = d.docRef && records[d.docRef]; if (doc && d.when && dateCat(d) === 'docexp' && doc.expiry !== d.when) { doc.expiry = d.when; put(doc, { render: false }); }
-  put(d); Sheets.close('shDate'); toast('Saved.');
+  put(d); if (quiet) { AutoSheet.kept('shDate'); return; } Sheets.close('shDate'); toast('Saved.');
 });
 $('deDelete').addEventListener('click', () => { const id = editDateId; Sheets.close('shDate', true); deleteWithUndo(id); });
 $('deTask').addEventListener('click', () => { const d = records[editDateId]; if (!d) return; const tk = dateTask(d); Sheets.close('shDate', true); if (tk) { showTab('tasks'); openTaskEditor(tk.id); } else dateToTask(d.id); });
@@ -2366,12 +2378,13 @@ function openBill(id) {
   Sheets.open('shBill');
 }
 $('beSave').addEventListener('click', () => {
+  const quiet = AutoSheet.takeQuiet('shBill');   // v2.38.1
   const b = records[editBillId]; if (!b) return;
   b.label = $('beLabel').value.trim() || b.label;
   b.amount = calcAmount($('beAmt').value) || 0; b.dueDay = Math.min(31, parseInt($('beDay').value, 10) || 0);
   b.freq = parseInt($('beFreq').value, 10) || 1; b.total = parseInt($('beEmi').value, 10) || 0;
   b.startMonth = $('beStart').value || b.startMonth; b.category = $('beCat').value; b.autoPost = $('bePost').checked;
-  put(b); Sheets.close('shBill'); toast('Saved.');
+  put(b); if (quiet) { AutoSheet.kept('shBill'); return; } Sheets.close('shBill'); toast('Saved.');
 });
 $('beDelete').addEventListener('click', () => { const id = editBillId; Sheets.close('shBill', true); deleteWithUndo(id); });
 
@@ -2516,6 +2529,7 @@ function openDocBase(id) {
   Sheets.open('shDoc');
 }
 $('doSave').addEventListener('click', async () => {
+  const quiet = AutoSheet.takeQuiet('shDoc');    // v2.38.1: taken before any await
   const d = records[editDocId]; if (!d) return;
   const numLocked = $('doNumber').disabled || (d.lockFiles && !Fin.key);            // never store a locked document's number in the clear
   if (numLocked && !$('doNumber').disabled && $('doNumber').value.trim() !== (d.number || '')) toast('The number was not changed — it is locked.');
@@ -2527,7 +2541,7 @@ $('doSave').addEventListener('click', async () => {
   d.dueKind = $('doDueKind').value || 'expiry';
   if ($('doNoFile').checked) d.noFile = true; else delete d.noFile;
   if (d.lockFiles && d.number) await sealDocNumber(d);
-  put(d); const dx = syncDocDate(d); Sheets.close('shDoc'); toast(d.expiry && dx ? 'Saved — the ' + dueWord(d.dueKind) + ' is in Dates.' : 'Saved.');
+  put(d); const dx = syncDocDate(d); if (quiet) { AutoSheet.kept('shDoc'); return; } Sheets.close('shDoc'); toast(d.expiry && dx ? 'Saved — the ' + dueWord(d.dueKind) + ' is in Dates.' : 'Saved.');
 });
 $('doDelete').addEventListener('click', () => { const id = editDocId; Sheets.close('shDoc', true); deleteWithUndo(id); });
 $('doRemind').addEventListener('click', () => {
@@ -7776,6 +7790,7 @@ function offerLegacy() {
   setTimeout(() => { if (confirm('Found your data from the previous Register on this device. Bring it into the new version?')) importLegacyLocal(); else { try { localStorage.setItem('r2_legacyDone', '1'); } catch (e) {} } }, 500);
 }
 function hideDecoy() {
+  Resume.go();                                                         // v2.38.1: back to the editor you were in
   if ($('alPin')) $('alPin').classList.add('hidden');
   document.documentElement.classList.remove('decoy-on', 'app-hidden');   // v2.37: the background blur too — iPhone does not always say the app is back on screen
   $('decoy').classList.add('hidden'); $('decoy').setAttribute('aria-hidden', 'true');
@@ -7790,14 +7805,14 @@ $('decoyKey').addEventListener('click', () => {
   if (decoyTaps >= 3) { decoyTaps = 0; decoyUnlock(); }
 });
 $('decoyRetry').addEventListener('click', () => { const b = $('decoyRetry'); b.disabled = true; b.textContent = 'Retrying…'; setTimeout(() => { b.disabled = false; b.textContent = 'Retry'; }, 1500); });
-function hideNow() { lockFinance(true); showDecoy(); }
+function hideNow() { Resume.note(); flushEdits(); lockFinance(true); showDecoy(); }   // v2.38.1: remember the open editor
 $('hideBtn').addEventListener('click', hideNow);
 let hiddenAt = 0, lastTouch = Date.now();
 function flushEdits() {
   try {
     if (typeof teTimer !== 'undefined' && teTimer) { clearTimeout(teTimer); teTimer = null; teSave(); }
     if (typeof neTimer !== 'undefined' && neTimer) { clearTimeout(neTimer); neTimer = null; neSave(); }
-    ['shDoc', 'shDate', 'shBill'].forEach(id => { if (Sheets.isOpen(id) && AutoSheet.changed(id)) AutoSheet.save(id); });
+    ['shDoc', 'shDate', 'shBill'].forEach(id => { if (Sheets.isOpen(id) && AutoSheet.changed(id)) AutoSheet.quietSave(id); });   // v2.38.1: saved, still open
   } catch (e) { RLOG.warn('flushEdits', e.message); }
 }
 window.addEventListener('pagehide', flushEdits);
@@ -9856,6 +9871,7 @@ const WHATS_NEW = [
   { t: '<b>Fixed — monthly check-up</b>: each day-to-day estimate now shows how much of it was used, from its own account first. Before, every estimate showed the same total (e.g. “₹368 spent” three times).', priv: true },
   { t: '<b>Work out the month</b> treats a short account and an over account as one transfer only when money really moves between them (bank → cash, a card’s bill account → the card, or a regular or past transfer). Before, it could pair a card with an unrelated account.', priv: true },
   { t: '<b>Udhaar give (estimate)</b>: udhaar you really give that person now reduces the planned amount, rupee for rupee, from the month the plan item was made until 2 months after the planned month. Before, one entry near the month removed the whole estimate, and anything earlier was counted twice.', priv: true },
+  { t: '<b>Fixed</b>: switching to another tab or app while editing a document, a date or a bill closed the editor. It is now saved in the background and stays open; if the decoy screen comes up, the same editor opens again after you unlock.' },
   { t: '<b>A layout for the computer</b>: on a window wider than 1024 px the sections sit in a sidebar on the left, lists use the full width in columns, and entries, notes and other screens open as a panel on the right with the list still in view. Statements, ledgers, the monthly check-up and documents use most of the screen. The iPhone layout is unchanged.' },
   { t: '<b>👥 Who holds what</b>: each group now lists its accounts with their balances, then the group’s total.', priv: true },
   { t: '<b>Bank interest</b>: a bank or salary account can have an interest rate (or a fixed ₹), credited every month or every 3 months. The plan adds it as income from this month on, and the monthly check-up lists it to tick with the real amount.', priv: true },

@@ -249,8 +249,19 @@ const AutoSheet = {
   vals(id) { return JSON.stringify($$('input,textarea,select', $(id)).filter(x => x.id && x.type !== 'file').map(x => x.type === 'checkbox' ? x.checked : x.value)
     .concat($$('.wrapchips .on, .chips .on', $(id)).map(x => x.textContent))); },
   changed(id) { return this.snap[id] != null && this.vals(id) !== this.snap[id]; },
-  save(id) { this.snap[id] = this.vals(id); $(this.cfg[id]).click(); }
+  save(id) { this.snap[id] = this.vals(id); $(this.cfg[id]).click(); },
+  /* v2.38.1: when Register goes to the background the editor is saved but stays open (before, it was closed) */
+  q: {},
+  quietSave(id) { this.q[id] = true; try { $(this.cfg[id]).click(); } finally { if (this.q[id]) this.q[id] = false; } },
+  takeQuiet(id) { const v = !!this.q[id]; this.q[id] = false; return v; },
+  kept(id) { this.snap[id] = this.vals(id); }                          // what is on screen now is what is saved
 };
+/* v2.38.1: the editor that was open when the decoy screen came up opens again after unlocking */
+const Resume = { at: null,
+  note() { const t = ['shDoc', 'shDate', 'shBill'].filter(id => Sheets.isOpen(id)).pop();
+    this.at = t ? { sheet: t, id: t === 'shDoc' ? editDocId : t === 'shDate' ? editDateId : editBillId } : null; },
+  go() { const r = this.at; this.at = null; if (!r || !r.id || !records[r.id] || records[r.id].deleted) return;
+    setTimeout(() => { try { if (r.sheet === 'shDoc') { showTab('docs'); openDoc(r.id); } else if (r.sheet === 'shDate') { showTab('dates'); openDate(r.id); } else { showTab('dates'); openBill(r.id); } RLOG.info('resumed editor', r.sheet); } catch (e) { RLOG.warn('resume', e.message); } }, 150); } };
 Object.keys(AutoSheet.cfg).forEach(id => {
   Sheets.onOpen[id] = () => { AutoSheet.snap[id] = AutoSheet.vals(id); };
   $(id).addEventListener('click', e => { if (e.target.closest('#' + AutoSheet.cfg[id])) AutoSheet.snap[id] = null; }, true);   // explicit Save: nothing left to do

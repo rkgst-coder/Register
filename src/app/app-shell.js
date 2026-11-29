@@ -96,6 +96,7 @@ function offerLegacy() {
   setTimeout(() => { if (confirm('Found your data from the previous Register on this device. Bring it into the new version?')) importLegacyLocal(); else { try { localStorage.setItem('r2_legacyDone', '1'); } catch (e) {} } }, 500);
 }
 function hideDecoy() {
+  Resume.go();                                                         // v2.38.1: back to the editor you were in
   if ($('alPin')) $('alPin').classList.add('hidden');
   document.documentElement.classList.remove('decoy-on', 'app-hidden');   // v2.37: the background blur too — iPhone does not always say the app is back on screen
   $('decoy').classList.add('hidden'); $('decoy').setAttribute('aria-hidden', 'true');
@@ -110,14 +111,14 @@ $('decoyKey').addEventListener('click', () => {
   if (decoyTaps >= 3) { decoyTaps = 0; decoyUnlock(); }
 });
 $('decoyRetry').addEventListener('click', () => { const b = $('decoyRetry'); b.disabled = true; b.textContent = 'Retrying…'; setTimeout(() => { b.disabled = false; b.textContent = 'Retry'; }, 1500); });
-function hideNow() { lockFinance(true); showDecoy(); }
+function hideNow() { Resume.note(); flushEdits(); lockFinance(true); showDecoy(); }   // v2.38.1: remember the open editor
 $('hideBtn').addEventListener('click', hideNow);
 let hiddenAt = 0, lastTouch = Date.now();
 function flushEdits() {
   try {
     if (typeof teTimer !== 'undefined' && teTimer) { clearTimeout(teTimer); teTimer = null; teSave(); }
     if (typeof neTimer !== 'undefined' && neTimer) { clearTimeout(neTimer); neTimer = null; neSave(); }
-    ['shDoc', 'shDate', 'shBill'].forEach(id => { if (Sheets.isOpen(id) && AutoSheet.changed(id)) AutoSheet.save(id); });
+    ['shDoc', 'shDate', 'shBill'].forEach(id => { if (Sheets.isOpen(id) && AutoSheet.changed(id)) AutoSheet.quietSave(id); });   // v2.38.1: saved, still open
   } catch (e) { RLOG.warn('flushEdits', e.message); }
 }
 window.addEventListener('pagehide', flushEdits);

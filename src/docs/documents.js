@@ -130,6 +130,7 @@ function openDocBase(id) {
   Sheets.open('shDoc');
 }
 $('doSave').addEventListener('click', async () => {
+  const quiet = AutoSheet.takeQuiet('shDoc');    // v2.38.1: taken before any await
   const d = records[editDocId]; if (!d) return;
   const numLocked = $('doNumber').disabled || (d.lockFiles && !Fin.key);            // never store a locked document's number in the clear
   if (numLocked && !$('doNumber').disabled && $('doNumber').value.trim() !== (d.number || '')) toast('The number was not changed — it is locked.');
@@ -141,7 +142,7 @@ $('doSave').addEventListener('click', async () => {
   d.dueKind = $('doDueKind').value || 'expiry';
   if ($('doNoFile').checked) d.noFile = true; else delete d.noFile;
   if (d.lockFiles && d.number) await sealDocNumber(d);
-  put(d); const dx = syncDocDate(d); Sheets.close('shDoc'); toast(d.expiry && dx ? 'Saved — the ' + dueWord(d.dueKind) + ' is in Dates.' : 'Saved.');
+  put(d); const dx = syncDocDate(d); if (quiet) { AutoSheet.kept('shDoc'); return; } Sheets.close('shDoc'); toast(d.expiry && dx ? 'Saved — the ' + dueWord(d.dueKind) + ' is in Dates.' : 'Saved.');
 });
 $('doDelete').addEventListener('click', () => { const id = editDocId; Sheets.close('shDoc', true); deleteWithUndo(id); });
 $('doRemind').addEventListener('click', () => {
