@@ -284,6 +284,37 @@ async function fresh(browser) {
     T.ok('no errors on the page (' + w + ' px)', errs.length === 0, errs.join(' ; ').slice(0, 300));
     await ctx.close();
   }
+
+  /* ---- 6. v2.38.1: switching tabs while editing keeps the editor open ---- */
+  { const { ctx, page, errs } = await fresh(browser);
+    await page.goto(BASE + '/index.html'); await page.waitForTimeout(2000);
+    const setVis = v => page.evaluate(v => { Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => v }); Object.defineProperty(document, 'hidden', { configurable: true, get: () => v === 'hidden' }); document.dispatchEvent(new Event('visibilitychange')); }, v);
+    await page.evaluate(() => { hideDecoy(); setPref('decoyReturn', 60); const d = put({ id: 'dkeep', type: 'doc', title: 'PAN card', number: 'OLD', deleted: false }, { render: true }); showTab('docs'); openDoc(d.id); });
+    await page.waitForTimeout(400);
+    await page.fill('#doNumber', 'NEW-123');
+    await setVis('hidden'); await page.evaluate(() => { hiddenAt -= 3000; }); await setVis('visible'); await page.waitForTimeout(400);
+    let S = await page.evaluate(() => ({ open: Sheets.isOpen('shDoc'), val: $('doNumber').value, saved: records.dkeep.number, decoy: document.documentElement.classList.contains('decoy-on') }));
+    T.ok('away 3 s: the document editor is still open with what you typed', S.open && S.val === 'NEW-123' && !S.decoy, JSON.stringify(S));
+    T.ok('…and it was saved while you were away', S.saved === 'NEW-123');
+    await page.fill('#doNumber', 'NEW-456'); await page.fill('#doExpiry', '2031-05-01');
+    await page.evaluate(() => setPref('decoyReturn', 0));
+    await setVis('hidden'); S = await page.evaluate(() => ({ open: Sheets.isOpen('shDoc'), decoy: document.documentElement.classList.contains('decoy-on'), saved: records.dkeep.number, exp: records.dkeep.expiry }));
+    T.ok('“hide immediately”: decoy shown, changes saved', S.decoy && !S.open && S.saved === 'NEW-456' && S.exp === '2031-05-01', JSON.stringify(S));
+    await setVis('visible'); await page.evaluate(() => hideDecoy()); await page.waitForTimeout(600);
+    S = await page.evaluate(() => ({ open: Sheets.isOpen('shDoc'), val: $('doNumber').value, exp: $('doExpiry').value, id: editDocId }));
+    T.ok('after unlocking, the same document editor opens again', S.open && S.id === 'dkeep' && S.val === 'NEW-456' && S.exp === '2031-05-01', JSON.stringify(S));
+    await page.evaluate(() => setPref('decoyReturn', 60));
+    await page.fill('#doNumber', 'FINAL'); await page.locator('#doSave').click(); await page.waitForTimeout(400);
+    S = await page.evaluate(() => ({ open: Sheets.isOpen('shDoc'), saved: records.dkeep.number }));
+    T.ok('pressing Save yourself still saves and closes', !S.open && S.saved === 'FINAL', JSON.stringify(S));
+    // a date editor behaves the same
+    await page.evaluate(() => { const d = put({ id: 'dtkeep', type: 'date', label: 'Wifi bill', when: '2026-12-20', repeat: 'once', deleted: false }, { render: true }); showTab('dates'); openDate(d.id); });
+    await page.waitForTimeout(300); await page.fill('#deLabel', 'Wifi bill — new');
+    await setVis('hidden'); await page.evaluate(() => { hiddenAt -= 2000; }); await setVis('visible'); await page.waitForTimeout(300);
+    S = await page.evaluate(() => ({ open: Sheets.isOpen('shDate'), saved: records.dtkeep.label }));
+    T.ok('date editor: saved and still open', S.open && S.saved === 'Wifi bill — new', JSON.stringify(S));
+    T.ok('no errors on the page (v2.38.1)', errs.length === 0, errs.join(' ; ').slice(0, 300));
+    await ctx.close(); }
   await browser.close(); server.close();
   T.done();
 })().catch(T.crash);
