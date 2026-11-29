@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-IIxdzgzqJP/Dg1hXUvKESGp+Xb02h2MIleCb7e1JNgc='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://script.google.com https://script.googleusercontent.com data: blob:; worker-src 'self' blob:; font-src 'self' data:; media-src 'self' blob: data:; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
-<meta name="app-version" content="2.37.0">
+<meta name="app-version" content="2.38.0">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <title>Register</title>
 <meta name="description" content="Tasks, notes, dates and documents.">
@@ -1165,6 +1165,70 @@ html[data-theme="dark"] .note-rich mark{background:#6b5a16}
 .md u{text-decoration:underline}
 
 .d-copy{border:1px solid var(--line);border-radius:10px;padding:1px 7px;font-size:.75rem;font-weight:600;color:var(--brass);background:var(--field)}
+
+/* ======================================================================
+   v2.38 — DESKTOP LAYOUT (window at least 1024 px wide; the iPhone is untouched)
+   Sections in a sidebar on the left, content across the full width, lists in
+   columns, and screens that used to slide up open as a panel on the right.
+   ==================================================================== */
+@media (min-width:1024px){
+  :root{--tabbar-h:0px;--side-w:228px;--pw:clamp(520px,38vw,760px)}
+  #app{padding-left:var(--side-w);transition:padding-right .22s ease}
+  .appbar{padding:14px 28px 10px}
+  #main{padding:4px 28px 56px}
+  /* sidebar */
+  .tabbar{top:0;bottom:0;right:auto;width:var(--side-w);flex-direction:column;justify-content:flex-start;gap:4px;
+    padding:calc(var(--safe-t) + 74px) 12px 16px;border-top:0;border-right:.5px solid var(--line-strong);z-index:22}
+  .tab{flex:none;flex-direction:row;justify-content:flex-start;gap:10px;min-height:46px;padding:4px 8px;font-size:.9375rem;text-align:left}
+  .tab .ti{padding:3px 8px;width:22px;height:22px}
+  .tab.on{background:rgba(147,115,31,.12)}
+  .tab:hover{background:rgba(128,128,128,.10)}
+  .tabbar .badge{left:auto;right:10px;top:50%;transform:translateY(-50%)}
+  #fab{right:32px;bottom:32px}
+  .searchbar{max-width:760px}
+  #selBar,#docSelBar{left:calc(var(--side-w) + 28px);right:28px;max-width:760px}
+  .hint-bubble{right:32px;bottom:110px}
+  /* Money: its five sections as tabs at the top, not a bar at the bottom */
+  html.on-money #moneySeg{position:sticky;top:0;left:auto;right:auto;bottom:auto;margin:0 0 14px;max-width:none;z-index:6}
+  html.on-money #main{padding-bottom:56px}
+  /* lists flow into columns */
+  #taskList,#finList,#udSettled{columns:440px;column-gap:24px}
+  #taskList>.group,#finList>.group,#udSettled>*{break-inside:avoid}
+  #taskList>.group-title,#finList>.day-head{break-after:avoid}
+  #udList:not(:has(.person)),#docList,#dateList,#billList,#doneList,#trashList{display:grid;grid-template-columns:repeat(auto-fill,minmax(400px,1fr));column-gap:0}
+  #acctBody{columns:460px;column-gap:24px}
+  #planBody{columns:640px;column-gap:24px}
+  .folders{grid-template-columns:repeat(auto-fill,minmax(280px,1fr))!important}
+  #dateHome .group{display:grid;grid-template-columns:repeat(auto-fill,minmax(440px,1fr))}
+  #acctBody>:not(.plan-sec),#planBody>:not(.plan-sec){column-span:all}
+  #acctBody>.plan-sec,#planBody>.plan-sec{break-inside:avoid}
+  #planBody>.plan-sec:has(table),#acctBody>.plan-sec:has(table){column-span:all}
+  .notes-grid{grid-template-columns:repeat(auto-fill,minmax(230px,1fr))!important}
+  .fin-sum,.t-hero,#ledHero,.plan-hero{max-width:none}
+  /* screens: a panel on the right; the list moves over so it stays in view */
+  .sheet{justify-content:flex-end;align-items:stretch;background:rgba(20,20,20,.16)}
+  .sheet-card{width:var(--pw);max-width:none;margin:0;height:100%;max-height:none;border-radius:16px 0 0 16px;
+    transform:translateX(100%);box-shadow:-12px 0 36px rgba(0,0,0,.18)}
+  .sheet.open .sheet-card{transform:translateX(0)}
+  .sheet.full .sheet-card{height:100%}
+  .sheet-grab{display:none}
+  .sheet-head{padding:14px 20px 10px}
+  .sheet-body{padding:6px 24px 28px}
+  html.side-on #app{padding-right:var(--pw)}
+  html.side-on .sheet.open:not(.wide):not(.dlg){background:transparent}
+  /* big content (statements, ledgers, the check-up, documents, the note editor) gets most of the screen */
+  .sheet.wide .sheet-card{width:min(calc(100vw - var(--side-w) - 40px),1500px)}
+  #shPlan.cu .sheet-body{columns:2 520px;column-gap:32px}
+  #shPlan.cu .sheet-body>.group,#shPlan.cu .sheet-body>.fix-box,#shPlan.cu .sheet-body>p{break-inside:avoid}
+  #shPlan.cu .sheet-body>h4{break-after:avoid}
+  #shPlan.cu .sheet-body>.btn,#shPlan.cu #mcBox{break-inside:avoid}
+  /* short questions stay small, in the middle */
+  .sheet.dlg{align-items:center;justify-content:center;background:rgba(20,20,20,.32)}
+  .sheet.dlg .sheet-card{width:min(560px,92vw);height:auto;max-height:86vh;border-radius:16px;transform:scale(.97);opacity:0;transition:transform .18s ease,opacity .18s ease}
+  .sheet.dlg.open .sheet-card{transform:none;opacity:1}
+  #shSearch{align-items:flex-start}
+  #shSearch .sheet-card{width:min(820px,92vw);margin-top:8vh;max-height:80vh}
+}
 </style>
 </head>
 <body>
@@ -2084,6 +2148,6 @@ html[data-theme="dark"] .note-rich mark{background:#6b5a16}
 <div id="toast" role="status" aria-live="polite"><span id="toastMsg"></span><button id="toastAct" class="hidden"></button><button id="toastMute" class="hidden">Don’t show again</button><button id="toastClose" class="hidden" aria-label="Close message">✕</button></div>
 <div id="printArea"></div>
 
-<script src="app.js?v=2.37.0"></script>
+<script src="app.js?v=2.38.0"></script>
 </body>
 </html>

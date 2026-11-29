@@ -182,6 +182,8 @@ async function shareOrDownload(text, name, mime) {
 /* ---------- bottom sheets ---------- */
 const Sheets = {
   stack: [], onClose: {},
+  /* v2.38: on a desktop window the list moves over while an ordinary panel is open, so it stays in view */
+  side() { const t = this.top(), el = t && $(t); document.documentElement.classList.toggle('side-on', !!el && !el.classList.contains('wide') && !el.classList.contains('dlg')); },
   open(id) {
     const el = $(id); if (!el) return;
     if (this.stack.includes(id)) this.stack = this.stack.filter(x => x !== id);
@@ -192,6 +194,7 @@ const Sheets = {
     const card = el.querySelector('.sheet-card'); card.style.transform = '';
     const body = el.querySelector('.sheet-body'); if (body && !el.dataset.keepScroll) body.scrollTop = 0;
     if (this.onOpen[id]) { try { this.onOpen[id](); } catch (e) { RLOG.error('onOpen ' + id, e); } }
+    this.side();
   },
   onOpen: {},
   close(id, silent) {
@@ -200,11 +203,17 @@ const Sheets = {
     this.stack = this.stack.filter(x => x !== id);
     if (document.activeElement && el.contains(document.activeElement)) document.activeElement.blur();
     if (!silent && this.onClose[id]) { try { this.onClose[id](); } catch (e) { RLOG.error('onClose ' + id, e); } }
+    this.side();
   },
   top() { return this.stack[this.stack.length - 1]; },
   isOpen(id) { return this.stack.includes(id); },
   closeAll() { [...this.stack].reverse().forEach(id => this.close(id)); }
 };
+/* v2.38: desktop sizes. Wide: most of the screen. Dialog: a small box in the middle. Everything else: a side panel. */
+const SHEET_WIDE = ['shStmt', 'shUdhLed', 'shInsights', 'shDocView', 'shNote', 'shNoteView', 'shTbl', 'shCards', 'shHealth', 'shImport', 'shRestore', 'shCapture', 'shCrop', 'shScan', 'shReport', 'shWeekly', 'shFamily', 'shShareIn', 'shInbox'];
+const SHEET_DLG = ['shSettle', 'shDup', 'shPay', 'shNoteMore', 'shDocAct', 'shAppLock', 'shErase', 'shDocShare', 'shVault', 'shDriveChk', 'shBudget', 'shAdd', 'shQuick', 'shDateSug', 'shBin', 'shSecCheck', 'shVersions', 'shTpl'];
+SHEET_WIDE.forEach(id => { const el = $(id); if (el) el.classList.add('wide'); });
+SHEET_DLG.forEach(id => { const el = $(id); if (el) el.classList.add('dlg'); });
 $$('.sheet').forEach(sh => {
   sh.addEventListener('click', e => { if (e.target === sh) Sheets.close(sh.id); });
   $$('[data-close]', sh).forEach(b => b.addEventListener('click', () => Sheets.close(sh.id)));

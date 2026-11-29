@@ -253,6 +253,37 @@ async function fresh(browser) {
     await shot(page, 'v237-holders');
     T.ok('no errors on the page (v2.37)', errs.length === 0, errs.join(' ; ').slice(0, 300));
     await ctx.close(); }
+
+  /* ---- 5. v2.38: desktop layout (≥ 1024 px) — and the iPhone layout unchanged ---- */
+  for (const [w, h] of [[390, 844], [1440, 900]]) {
+    const ctx = await browser.newContext({ viewport: { width: w, height: h }, serviceWorkers: 'block' }), page = await ctx.newPage(), errs = [];
+    page.on('pageerror', e => errs.push(e.message)); page.on('dialog', d => d.dismiss().catch(() => {}));
+    await page.goto(BASE + '/index.html'); await page.waitForTimeout(2000);
+    await page.evaluate(() => { hideDecoy(); showTab('tasks'); });
+    const L = await page.evaluate(() => { const r = el => el.getBoundingClientRect(), tb = r($('tabbar')), m = r($('main'));
+      return { tbW: tb.width, tbH: tb.height, tbTop: tb.top, mainLeft: m.left, mainW: m.width, vw: innerWidth }; });
+    if (w < 1024) {
+      T.ok('iPhone: tab bar along the bottom, full width', L.tbW === w && L.tbTop > 700, JSON.stringify(L));
+      T.ok('iPhone: content starts at the left edge', L.mainLeft === 0);
+    } else {
+      T.ok('desktop: sections in a sidebar on the left', L.tbTop === 0 && L.tbH === h && L.tbW < 300, JSON.stringify(L));
+      T.ok('desktop: content uses the rest of the width', L.mainLeft === L.tbW && L.mainW === w - L.tbW, JSON.stringify(L));
+      await page.evaluate(() => { const t = put({ id: 'tdesk1', type: 'task', title: 'Desk test', status: 'open' }, { render: true }); previewTask(t.id); });
+      await page.waitForTimeout(500);
+      const P = await page.evaluate(() => { const top = $(Sheets.top()), c = top.querySelector('.sheet-card').getBoundingClientRect(), m = $('main').getBoundingClientRect();
+        return { id: top.id, right: Math.round(c.right), left: Math.round(c.left), h: Math.round(c.height), side: document.documentElement.classList.contains('side-on'), mainRight: Math.round(m.right) }; });
+      T.ok('desktop: an item opens as a full-height panel on the right', P.right === w && P.h === h && P.left > w / 2, JSON.stringify(P));
+      T.ok('…and the list moves over so it stays in view', P.side && P.mainRight <= P.left + 1, JSON.stringify(P));
+      await shot(page, 'v238-desktop-panel');
+      await page.evaluate(() => { Sheets.closeAll(); Sheets.open('shAdd'); }); await page.waitForTimeout(400);
+      const D = await page.evaluate(() => { const c = $('shAdd').querySelector('.sheet-card').getBoundingClientRect(); return { cx: Math.round(c.left + c.width / 2), w: Math.round(c.width), side: document.documentElement.classList.contains('side-on') }; });
+      T.ok('desktop: a short pop-up is a small box in the middle', Math.abs(D.cx - w / 2) < 4 && D.w <= 560 && !D.side, JSON.stringify(D));
+      await page.evaluate(() => Sheets.closeAll()); await page.waitForTimeout(300);
+      T.ok('desktop: closing puts the list back to full width', !(await page.evaluate(() => document.documentElement.classList.contains('side-on'))));
+    }
+    T.ok('no errors on the page (' + w + ' px)', errs.length === 0, errs.join(' ; ').slice(0, 300));
+    await ctx.close();
+  }
   await browser.close(); server.close();
   T.done();
 })().catch(T.crash);

@@ -5,7 +5,7 @@
    Settings → Diagnostics → Download log as register-log-YYYY-MM-DD.txt.
    ======================================================================== */
 'use strict';
-const APP_VERSION = '2.37.0';
+const APP_VERSION = '2.38.0';
 /* index.html names the app.js it was built with; a mismatch means one of the two files was not updated */
 const PAGE_VERSION = (document.querySelector('meta[name="app-version"]') || {}).content || '';
 const LOG_KEY = 'r2_log';
@@ -219,6 +219,8 @@ async function shareOrDownload(text, name, mime) {
 /* ---------- bottom sheets ---------- */
 const Sheets = {
   stack: [], onClose: {},
+  /* v2.38: on a desktop window the list moves over while an ordinary panel is open, so it stays in view */
+  side() { const t = this.top(), el = t && $(t); document.documentElement.classList.toggle('side-on', !!el && !el.classList.contains('wide') && !el.classList.contains('dlg')); },
   open(id) {
     const el = $(id); if (!el) return;
     if (this.stack.includes(id)) this.stack = this.stack.filter(x => x !== id);
@@ -229,6 +231,7 @@ const Sheets = {
     const card = el.querySelector('.sheet-card'); card.style.transform = '';
     const body = el.querySelector('.sheet-body'); if (body && !el.dataset.keepScroll) body.scrollTop = 0;
     if (this.onOpen[id]) { try { this.onOpen[id](); } catch (e) { RLOG.error('onOpen ' + id, e); } }
+    this.side();
   },
   onOpen: {},
   close(id, silent) {
@@ -237,11 +240,17 @@ const Sheets = {
     this.stack = this.stack.filter(x => x !== id);
     if (document.activeElement && el.contains(document.activeElement)) document.activeElement.blur();
     if (!silent && this.onClose[id]) { try { this.onClose[id](); } catch (e) { RLOG.error('onClose ' + id, e); } }
+    this.side();
   },
   top() { return this.stack[this.stack.length - 1]; },
   isOpen(id) { return this.stack.includes(id); },
   closeAll() { [...this.stack].reverse().forEach(id => this.close(id)); }
 };
+/* v2.38: desktop sizes. Wide: most of the screen. Dialog: a small box in the middle. Everything else: a side panel. */
+const SHEET_WIDE = ['shStmt', 'shUdhLed', 'shInsights', 'shDocView', 'shNote', 'shNoteView', 'shTbl', 'shCards', 'shHealth', 'shImport', 'shRestore', 'shCapture', 'shCrop', 'shScan', 'shReport', 'shWeekly', 'shFamily', 'shShareIn', 'shInbox'];
+const SHEET_DLG = ['shSettle', 'shDup', 'shPay', 'shNoteMore', 'shDocAct', 'shAppLock', 'shErase', 'shDocShare', 'shVault', 'shDriveChk', 'shBudget', 'shAdd', 'shQuick', 'shDateSug', 'shBin', 'shSecCheck', 'shVersions', 'shTpl'];
+SHEET_WIDE.forEach(id => { const el = $(id); if (el) el.classList.add('wide'); });
+SHEET_DLG.forEach(id => { const el = $(id); if (el) el.classList.add('dlg'); });
 $$('.sheet').forEach(sh => {
   sh.addEventListener('click', e => { if (e.target === sh) Sheets.close(sh.id); });
   $$('[data-close]', sh).forEach(b => b.addEventListener('click', () => Sheets.close(sh.id)));
@@ -4362,6 +4371,7 @@ function renderAccts() {
 
 /* ---------- one reusable sheet ---------- */
 function planSheet(title, html, onSave, saveLabel) {
+  $('shPlan').classList.remove('wide', 'cu');   // v2.38: planMonthSheet makes it wide again
   $('pshTitle').textContent = title;
   $('pshSave').textContent = saveLabel || 'Save';
   $('pshBody').innerHTML = html + '<div class="msg" id="pshMsg"></div>';
@@ -5017,6 +5027,7 @@ function planMonthSheet(ym) {
   $('pmPrev').addEventListener('click', () => { if (ym > c.startMonth) go(-1); else planMsg('This is the first month of the plan.', true); });
   $('pmNext').addEventListener('click', () => go(1));
   $('pmPick').addEventListener('change', e => { const v = e.target.value; if (ymOk(v) && v !== ym) { if (v < c.startMonth) { planMsg('That is before the plan starts.', true); e.target.value = ym; return; } if (planMonthSave(ym, true) !== false) planMonthSheet(v); } });   // v2.27
+  $('shPlan').classList.add('wide', 'cu'); Sheets.side();   // v2.38: the check-up uses the wide panel, in two columns
 }
 function planMonthSave(ym, quiet) {
   const c = planCfg(), root = $('pshBody'); if (!root || !c) return true;
@@ -9845,6 +9856,7 @@ const WHATS_NEW = [
   { t: '<b>Fixed — monthly check-up</b>: each day-to-day estimate now shows how much of it was used, from its own account first. Before, every estimate showed the same total (e.g. “₹368 spent” three times).', priv: true },
   { t: '<b>Work out the month</b> treats a short account and an over account as one transfer only when money really moves between them (bank → cash, a card’s bill account → the card, or a regular or past transfer). Before, it could pair a card with an unrelated account.', priv: true },
   { t: '<b>Udhaar give (estimate)</b>: udhaar you really give that person now reduces the planned amount, rupee for rupee, from the month the plan item was made until 2 months after the planned month. Before, one entry near the month removed the whole estimate, and anything earlier was counted twice.', priv: true },
+  { t: '<b>A layout for the computer</b>: on a window wider than 1024 px the sections sit in a sidebar on the left, lists use the full width in columns, and entries, notes and other screens open as a panel on the right with the list still in view. Statements, ledgers, the monthly check-up and documents use most of the screen. The iPhone layout is unchanged.' },
   { t: '<b>👥 Who holds what</b>: each group now lists its accounts with their balances, then the group’s total.', priv: true },
   { t: '<b>Bank interest</b>: a bank or salary account can have an interest rate (or a fixed ₹), credited every month or every 3 months. The plan adds it as income from this month on, and the monthly check-up lists it to tick with the real amount.', priv: true },
   { t: '<b>Fixed</b>: opening Register from the decoy screen could show a blank yellowish screen (the app was still blurred from being in the background).' },
