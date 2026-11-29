@@ -315,6 +315,29 @@ async function fresh(browser) {
     T.ok('date editor: saved and still open', S.open && S.saved === 'Wifi bill — new', JSON.stringify(S));
     T.ok('no errors on the page (v2.38.1)', errs.length === 0, errs.join(' ; ').slice(0, 300));
     await ctx.close(); }
+
+  /* ---- 7. v2.38.2: a document's Number / ID can have several lines ---- */
+  { const { ctx, page, errs } = await fresh(browser);
+    await page.goto(BASE + '/index.html'); await page.waitForTimeout(2000);
+    await page.evaluate(() => { hideDecoy(); const d = put({ id: 'dml', type: 'doc', title: 'SBI account', docType: 'Bank', number: '', deleted: false }, { render: true }); showTab('docs'); openDoc(d.id); });
+    await page.waitForTimeout(400);
+    T.ok('Number / ID is a multi-line box', await page.evaluate(() => $('doNumber').tagName) === 'TEXTAREA');
+    await page.click('#doNumber'); await page.keyboard.type('A/c 12345678901'); await page.keyboard.press('Enter'); await page.keyboard.type('IFSC SBIN0001234  ');
+    const h1 = await page.evaluate(() => $('doNumber').offsetHeight);
+    T.ok('Enter makes a new line (the editor stays open) and the box grows', await page.evaluate(() => Sheets.isOpen('shDoc') && $('doNumber').value.split('\n').length === 2) && h1 > 50, String(h1));
+    await page.locator('#doSave').click(); await page.waitForTimeout(400);
+    const n = await page.evaluate(() => records.dml.number);
+    T.ok('saved with both lines (spaces at line ends trimmed)', n === 'A/c 12345678901\nIFSC SBIN0001234', JSON.stringify(n));
+    const row = await page.evaluate(() => numOneLine(docNumShown(records.dml)));
+    T.ok('the list shows the lines side by side, each masked', row === '•••• 8901 · IFSC SBIN0001234' || row === '•••• 8901 · •••• 1234', row);
+    await page.evaluate(() => openDocView('dml')); await page.waitForTimeout(400);
+    const V = await page.evaluate(() => ({ t: $('dvNum').textContent, ws: getComputedStyle($('dvNum')).whiteSpace }));
+    T.ok('the document view shows one line under the other', V.t.includes('\n') && V.ws === 'pre-line', JSON.stringify(V));
+    await page.evaluate(() => { Sheets.closeAll(); openDoc('dml'); }); await page.waitForTimeout(400);
+    T.ok('reopening the editor shows both lines', await page.evaluate(() => $('doNumber').value) === 'A/c 12345678901\nIFSC SBIN0001234');
+    await page.evaluate(() => { records.dml.number = 'ABCDE1234F'; }); T.ok('a one-line number is masked as before', await page.evaluate(() => maskNo('ABCDE1234F')) === '•••• 234F');
+    T.ok('no errors on the page (v2.38.2)', errs.length === 0, errs.join(' ; ').slice(0, 300));
+    await ctx.close(); }
   await browser.close(); server.close();
   T.done();
 })().catch(T.crash);

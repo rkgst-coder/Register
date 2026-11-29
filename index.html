@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-IIxdzgzqJP/Dg1hXUvKESGp+Xb02h2MIleCb7e1JNgc='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://script.google.com https://script.googleusercontent.com data: blob:; worker-src 'self' blob:; font-src 'self' data:; media-src 'self' blob: data:; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
-<meta name="app-version" content="2.38.1">
+<meta name="app-version" content="2.38.2">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <title>Register</title>
 <meta name="description" content="Tasks, notes, dates and documents.">
@@ -1229,6 +1229,10 @@ html[data-theme="dark"] .note-rich mark{background:#6b5a16}
   #shSearch{align-items:flex-start}
   #shSearch .sheet-card{width:min(820px,92vw);margin-top:8vh;max-height:80vh}
 }
+
+/* v2.38.2: a document's Number / ID can have several lines */
+.num-area{min-height:44px;resize:vertical;line-height:1.4;overflow:hidden}
+#dvNum,.d-numml{white-space:pre-line}
 </style>
 </head>
 <body>
@@ -1607,7 +1611,7 @@ html[data-theme="dark"] .note-rich mark{background:#6b5a16}
       <div class="field"><label>Type</label><div class="wrapchips" id="doType"></div>
         <div class="new-type hidden" id="doNewTypeW"><input id="doNewType" placeholder="New type, e.g. Ration card" autocomplete="off"><select id="doNewTypeGrp" aria-label="Category"></select><button class="btn small" id="doNewTypeAdd" type="button">Add</button></div></div>
       <div class="grid2">
-        <div class="field"><label>Number / ID</label><input id="doNumber" autocapitalize="characters"></div>
+        <div class="field"><label>Number / ID <small class="muted">— more than one line is fine</small></label><textarea id="doNumber" class="num-area" rows="1" autocapitalize="characters" spellcheck="false" autocomplete="off"></textarea></div>
         <div class="field"><label><select id="doDueKind" style="width:auto;padding:0;border:0;background:none;font:inherit;color:inherit"></select></label><input type="date" id="doExpiry"></div>
       </div>
       <div class="field"><label>Issuer</label><input id="doIssuer"></div>
@@ -2148,6 +2152,6 @@ html[data-theme="dark"] .note-rich mark{background:#6b5a16}
 <div id="toast" role="status" aria-live="polite"><span id="toastMsg"></span><button id="toastAct" class="hidden"></button><button id="toastMute" class="hidden">Don’t show again</button><button id="toastClose" class="hidden" aria-label="Close message">✕</button></div>
 <div id="printArea"></div>
 
-<script src="app.js?v=2.38.1"></script>
+<script src="app.js?v=2.38.2"></script>
 </body>
 </html>

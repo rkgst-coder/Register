@@ -55,7 +55,7 @@ function runSearchBase() {
       const own = docOwners(d), files = docFilesOf(d.id).map(f => f.name + ' ' + (f.txt || '')).join(' ');
       const hay = norm([d.title, own.join(' '), d.who, d.docType, docGroup(d), d.number, d.numTail, d.notes, d.issuer, d.fy ? 'fy ' + d.fy + ' ' + d.fy : '', docYears(d).join(' '), files].join(' | '));
       if (!toks.every(tk => hay.includes(tk) || (PERSON_ALIAS[tk] && hay.includes(PERSON_ALIAS[tk].toLowerCase())))) return;
-      const sub = [docGroup(d) + ' › ' + d.docType, d.fy ? 'FY ' + d.fy : '', docNumShown(d)].filter(Boolean).join(' · ');
+      const sub = [docGroup(d) + ' › ' + d.docType, d.fy ? 'FY ' + d.fy : '', numOneLine(docNumShown(d))].filter(Boolean).join(' · ');
       const plainHay = norm([d.title, own.join(' '), d.who, d.docType, docGroup(d), d.number, d.numTail, d.notes, d.issuer, docFilesOf(d.id).map(f => f.name).join(' ')].join(' '));
       const sn = toks.some(tk => !plainHay.includes(tk)) ? docTextSnippet(d, toks) : null;      // found inside a PDF's words
       docHits.push({ k: 'Doc', id: d.id, own, t: hl(d.title, toks[0]) + ` · <b>${esc(own.join(' & '))}</b><br><small class="muted">${esc(sub)}</small>${sn ? `<br><small class="muted">📄 ${sn.html}</small>` : ''}`, s: own.join(' & ') });

@@ -102,7 +102,7 @@ function renderDocsBase() {
     return swipeHtml(`<div class="row" style="border-left:4px solid ${DOC_COLORS[d.docType] || '#77818E'}">
       ${d.expiry ? countHtml(days, 'expired') : '<div class="count past" aria-label="no expiry">∞<small>no expiry</small></div>'}
       <div class="row-main"><div class="row-title">${esc(d.title)}${showWho ? ` <span class="muted" style="font-weight:400">· ${esc(docOwners(d).join(' & '))}</span>` : ''}</div>
-        <div class="row-sub"><span>${esc(d.docType)}</span>${docFileBadge(d)}${docNumShown(d) ? `<span class="mono">${esc(docNumShown(d))}</span><button type="button" class="d-copy" data-dcopy="${d.id}" aria-label="Copy number of ${esc(d.title)}">⧉ Copy</button>` : ''}${d.expiry ? `<span class="${days < 0 ? 'warn' : ''}">${days < 0 ? 'expired' : 'expires'} ${fmtDate(d.expiry, true)}</span>` : ''}${d.notes ? '<span>📝</span>' : ''}${docOffline(d) ? '<span class="off-ok" aria-label="files kept on this device">📱✓</span>' : ''}</div></div>
+        <div class="row-sub"><span>${esc(d.docType)}</span>${docFileBadge(d)}${docNumShown(d) ? `<span class="mono">${esc(numOneLine(docNumShown(d)))}</span><button type="button" class="d-copy" data-dcopy="${d.id}" aria-label="Copy number of ${esc(d.title)}">⧉ Copy</button>` : ''}${d.expiry ? `<span class="${days < 0 ? 'warn' : ''}">${days < 0 ? 'expired' : 'expires'} ${fmtDate(d.expiry, true)}</span>` : ''}${d.notes ? '<span>📝</span>' : ''}${docOffline(d) ? '<span class="off-ok" aria-label="files kept on this device">📱✓</span>' : ''}</div></div>
       ${docSel ? `<span class="sel-box${docSel.has(d.id) ? ' on' : ''}" aria-label="${docSel.has(d.id) ? 'selected' : 'not selected'}">${docSel.has(d.id) ? '✓' : ''}</span>` : '<span class="chev">›</span>'}</div>`, '', 'Delete 🗑', `data-doc="${d.id}"`);
   }).join('') || (!docs.length ? '<div class="empty"><b>No documents</b>Aadhaar, PAN, marksheets, ITRs, policies — tap ＋ Add document. Attach a photo or PDF, scan it, or keep just the details. Each person gets a folder, with categories inside.</div>' : '');
   $('docList').classList.toggle('hidden', !$('docList').innerHTML);
@@ -118,9 +118,10 @@ function openDocBase(id) {
   $('doTitle').value = d.title; $('doWho').value = d.who || ''; $('docWhoDl').innerHTML = docPeople().map(p => `<option value="${esc(p)}">`).join(''); $('doNumber').value = d.number || ''; $('doExpiry').value = d.expiry || '';
   $('doNumber').disabled = false; $('doNumber').placeholder = '';
   if (d.numEnc) { $('doNumber').disabled = true; $('doNumber').placeholder = Fin.key ? 'Opening…' : 'Locked';
-    if (Fin.key) docNumFull(d).then(n => { if (editDocId === id) { $('doNumber').value = n; $('doNumber').disabled = false; $('doNumber').placeholder = ''; if (Sheets.onOpen.shDoc) Sheets.onOpen.shDoc(); } })
+    if (Fin.key) docNumFull(d).then(n => { if (editDocId === id) { $('doNumber').value = n; numGrow($('doNumber')); $('doNumber').disabled = false; $('doNumber').placeholder = ''; if (Sheets.onOpen.shDoc) Sheets.onOpen.shDoc(); } })
       .catch(() => { if (editDocId === id) $('doNumber').placeholder = 'Locked under an older code — unchanged'; }); }
   $('doIssuer').value = d.issuer || ''; $('doNotes').value = d.notes || ''; $('doDueKind').innerHTML = dueKindOpts(d.dueKind);
+  setTimeout(() => numGrow($('doNumber')), 0);   // v2.38.2
   $('doFolder').value = d.folder || '';
   $('doFy').innerHTML = fyOptions(d.fy || '', '— none —'); $('doByYear').checked = !!d.byYear;
   $('doFileFy').innerHTML = fyOptions((docYear !== 'All' ? docYear : null) || docYears(d)[0] || fyOf(todayISO()));
@@ -133,9 +134,9 @@ $('doSave').addEventListener('click', async () => {
   const quiet = AutoSheet.takeQuiet('shDoc');    // v2.38.1: taken before any await
   const d = records[editDocId]; if (!d) return;
   const numLocked = $('doNumber').disabled || (d.lockFiles && !Fin.key);            // never store a locked document's number in the clear
-  if (numLocked && !$('doNumber').disabled && $('doNumber').value.trim() !== (d.number || '')) toast('The number was not changed — it is locked.');
+  if (numLocked && !$('doNumber').disabled && numClean($('doNumber').value) !== (d.number || '')) toast('The number was not changed — it is locked.');
   d.title = $('doTitle').value.trim() || d.title; d.docType = chipValue($('doType')) || d.docType;
-  if (!numLocked) { d.number = $('doNumber').value.trim(); if (!d.number) { delete d.numEnc; delete d.numTail; } } d.expiry = $('doExpiry').value || null; d.issuer = $('doIssuer').value.trim(); d.notes = $('doNotes').value;
+  if (!numLocked) { d.number = numClean($('doNumber').value); if (!d.number) { delete d.numEnc; delete d.numTail; } } d.expiry = $('doExpiry').value || null; d.issuer = $('doIssuer').value.trim(); d.notes = $('doNotes').value;
   d.folder = $('doFolder').value.trim();
   d.who = normWho($('doWho').value);
   d.fy = $('doFy').value || null; d.byYear = $('doByYear').checked;

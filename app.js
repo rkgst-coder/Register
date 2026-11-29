@@ -5,7 +5,7 @@
    Settings → Diagnostics → Download log as register-log-YYYY-MM-DD.txt.
    ======================================================================== */
 'use strict';
-const APP_VERSION = '2.38.1';
+const APP_VERSION = '2.38.2';
 /* index.html names the app.js it was built with; a mismatch means one of the two files was not updated */
 const PAGE_VERSION = (document.querySelector('meta[name="app-version"]') || {}).content || '';
 const LOG_KEY = 'r2_log';
@@ -2501,7 +2501,7 @@ function renderDocsBase() {
     return swipeHtml(`<div class="row" style="border-left:4px solid ${DOC_COLORS[d.docType] || '#77818E'}">
       ${d.expiry ? countHtml(days, 'expired') : '<div class="count past" aria-label="no expiry">∞<small>no expiry</small></div>'}
       <div class="row-main"><div class="row-title">${esc(d.title)}${showWho ? ` <span class="muted" style="font-weight:400">· ${esc(docOwners(d).join(' & '))}</span>` : ''}</div>
-        <div class="row-sub"><span>${esc(d.docType)}</span>${docFileBadge(d)}${docNumShown(d) ? `<span class="mono">${esc(docNumShown(d))}</span><button type="button" class="d-copy" data-dcopy="${d.id}" aria-label="Copy number of ${esc(d.title)}">⧉ Copy</button>` : ''}${d.expiry ? `<span class="${days < 0 ? 'warn' : ''}">${days < 0 ? 'expired' : 'expires'} ${fmtDate(d.expiry, true)}</span>` : ''}${d.notes ? '<span>📝</span>' : ''}${docOffline(d) ? '<span class="off-ok" aria-label="files kept on this device">📱✓</span>' : ''}</div></div>
+        <div class="row-sub"><span>${esc(d.docType)}</span>${docFileBadge(d)}${docNumShown(d) ? `<span class="mono">${esc(numOneLine(docNumShown(d)))}</span><button type="button" class="d-copy" data-dcopy="${d.id}" aria-label="Copy number of ${esc(d.title)}">⧉ Copy</button>` : ''}${d.expiry ? `<span class="${days < 0 ? 'warn' : ''}">${days < 0 ? 'expired' : 'expires'} ${fmtDate(d.expiry, true)}</span>` : ''}${d.notes ? '<span>📝</span>' : ''}${docOffline(d) ? '<span class="off-ok" aria-label="files kept on this device">📱✓</span>' : ''}</div></div>
       ${docSel ? `<span class="sel-box${docSel.has(d.id) ? ' on' : ''}" aria-label="${docSel.has(d.id) ? 'selected' : 'not selected'}">${docSel.has(d.id) ? '✓' : ''}</span>` : '<span class="chev">›</span>'}</div>`, '', 'Delete 🗑', `data-doc="${d.id}"`);
   }).join('') || (!docs.length ? '<div class="empty"><b>No documents</b>Aadhaar, PAN, marksheets, ITRs, policies — tap ＋ Add document. Attach a photo or PDF, scan it, or keep just the details. Each person gets a folder, with categories inside.</div>' : '');
   $('docList').classList.toggle('hidden', !$('docList').innerHTML);
@@ -2517,9 +2517,10 @@ function openDocBase(id) {
   $('doTitle').value = d.title; $('doWho').value = d.who || ''; $('docWhoDl').innerHTML = docPeople().map(p => `<option value="${esc(p)}">`).join(''); $('doNumber').value = d.number || ''; $('doExpiry').value = d.expiry || '';
   $('doNumber').disabled = false; $('doNumber').placeholder = '';
   if (d.numEnc) { $('doNumber').disabled = true; $('doNumber').placeholder = Fin.key ? 'Opening…' : 'Locked';
-    if (Fin.key) docNumFull(d).then(n => { if (editDocId === id) { $('doNumber').value = n; $('doNumber').disabled = false; $('doNumber').placeholder = ''; if (Sheets.onOpen.shDoc) Sheets.onOpen.shDoc(); } })
+    if (Fin.key) docNumFull(d).then(n => { if (editDocId === id) { $('doNumber').value = n; numGrow($('doNumber')); $('doNumber').disabled = false; $('doNumber').placeholder = ''; if (Sheets.onOpen.shDoc) Sheets.onOpen.shDoc(); } })
       .catch(() => { if (editDocId === id) $('doNumber').placeholder = 'Locked under an older code — unchanged'; }); }
   $('doIssuer').value = d.issuer || ''; $('doNotes').value = d.notes || ''; $('doDueKind').innerHTML = dueKindOpts(d.dueKind);
+  setTimeout(() => numGrow($('doNumber')), 0);   // v2.38.2
   $('doFolder').value = d.folder || '';
   $('doFy').innerHTML = fyOptions(d.fy || '', '— none —'); $('doByYear').checked = !!d.byYear;
   $('doFileFy').innerHTML = fyOptions((docYear !== 'All' ? docYear : null) || docYears(d)[0] || fyOf(todayISO()));
@@ -2532,9 +2533,9 @@ $('doSave').addEventListener('click', async () => {
   const quiet = AutoSheet.takeQuiet('shDoc');    // v2.38.1: taken before any await
   const d = records[editDocId]; if (!d) return;
   const numLocked = $('doNumber').disabled || (d.lockFiles && !Fin.key);            // never store a locked document's number in the clear
-  if (numLocked && !$('doNumber').disabled && $('doNumber').value.trim() !== (d.number || '')) toast('The number was not changed — it is locked.');
+  if (numLocked && !$('doNumber').disabled && numClean($('doNumber').value) !== (d.number || '')) toast('The number was not changed — it is locked.');
   d.title = $('doTitle').value.trim() || d.title; d.docType = chipValue($('doType')) || d.docType;
-  if (!numLocked) { d.number = $('doNumber').value.trim(); if (!d.number) { delete d.numEnc; delete d.numTail; } } d.expiry = $('doExpiry').value || null; d.issuer = $('doIssuer').value.trim(); d.notes = $('doNotes').value;
+  if (!numLocked) { d.number = numClean($('doNumber').value); if (!d.number) { delete d.numEnc; delete d.numTail; } } d.expiry = $('doExpiry').value || null; d.issuer = $('doIssuer').value.trim(); d.notes = $('doNotes').value;
   d.folder = $('doFolder').value.trim();
   d.who = normWho($('doWho').value);
   d.fy = $('doFy').value || null; d.byYear = $('doByYear').checked;
@@ -2727,7 +2728,13 @@ async function sealDocNumber(d) {
   return false;
 }
 async function sealDocNumbers() { for (const d of all('doc')) if (d.lockFiles && d.number && await sealDocNumber(d)) put(d, { render: false }); }
-function maskNo(n) { const s = String(n || '').trim(); return s.replace(/[\s-]/g, '').length >= 8 ? '•••• ' + s.replace(/[\s-]/g, '').slice(-4) : s; }
+/* v2.38.2: a number can have several lines (e.g. account number on one, IFSC on the next) — each line is masked on its own */
+function maskNo(n) { const one = s => s.replace(/[\s-]/g, '').length >= 8 ? '•••• ' + s.replace(/[\s-]/g, '').slice(-4) : s;
+  return String(n || '').trim().split(/\n/).map(l => l.trim()).filter(Boolean).map(one).join('\n'); }
+const numOneLine = s => String(s || '').replace(/\s*\n\s*/g, ' · ');          // in lists, the lines sit side by side
+const numClean = s => String(s || '').replace(/\r\n?/g, '\n').split('\n').map(l => l.trimEnd()).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+function numGrow(el) { if (!el) return; el.style.height = 'auto'; el.style.height = Math.max(44, el.scrollHeight + 2) + 'px'; }
+document.addEventListener('input', e => { if (e.target && e.target.classList && e.target.classList.contains('num-area')) numGrow(e.target); }, true);   // v2.38.2: grows as you type
 function showDoc(id) { if (docFilesOf(id).length) openDocView(id); else openDoc(id); }
 
 /* ---------- editor: file list, add, remove, lock ---------- */
@@ -2849,11 +2856,11 @@ function renewDoc(id) {
   const plainNo = !d.numEnc;
   planSheet('Renewed — ' + d.title, `<p class="hint" style="margin:0 4px 10px">The current details move to “Earlier”, with its files marked as earlier copies. Nothing is deleted.</p>
     <div class="field"><label>New ${esc(dueWord(d.dueKind || 'expiry'))} date</label><input type="date" id="rnExp" min="${todayISO()}"></div>
-    ${plainNo ? `<div class="field"><label>New number (leave blank if the same)</label><input id="rnNum" autocapitalize="characters" autocomplete="off"></div>` : ''}`,
+    ${plainNo ? `<div class="field"><label>New number (leave blank if the same)</label><textarea id="rnNum" class="num-area" rows="1" autocapitalize="characters" spellcheck="false" autocomplete="off"></textarea></div>` : ''}`,
     () => {
       const ex = $('rnExp').value; if (!ISO_DATE_RX.test(ex)) { planMsg('Pick the new date.', true); return false; }
       if (ex <= d.expiry) { planMsg('The new date should be after ' + fmtDate(d.expiry, true) + '.', true); return false; }
-      const nn = plainNo && $('rnNum') ? $('rnNum').value.trim() : '', today = todayISO();
+      const nn = plainNo && $('rnNum') ? numClean($('rnNum').value) : '', today = todayISO();
       d.history = [...(d.history || []), { expiry: d.expiry, number: plainNo ? (d.number || '') : '', renewedOn: today }].slice(-10);
       docFilesOf(id).forEach(f => { if (!f.prevUntil) { f.prevUntil = d.expiry; put(f, { render: false }); } });
       d.expiry = ex; if (nn) d.number = nn;
@@ -2870,7 +2877,7 @@ function openDocView(id) {
   $('dvMeta').innerHTML = (d.who ? `<span>👤 ${esc(docOwners(d).join(' & '))}</span>` : '') + `<span>${esc(d.docType || '')}</span>` + (docNumShown(d) ? `<span class="mono" id="dvNum">${esc(docNumShown(d))}</span>`
       + (d.numEnc || maskNo(d.number) !== d.number ? '<button class="linkbtn" id="dvNumShow" style="padding:0 2px">Show</button>' : '') + '<button class="linkbtn" id="dvNumCopy" style="padding:0 2px">Copy</button>' : '')
     + (d.expiry ? `<span class="${days < 0 ? 'warn' : ''}">${days < 0 ? 'expired' : 'expires'} ${fmtDate(d.expiry, true)}</span><button class="linkbtn" id="dvRenew" style="padding:0 2px">↻ Renewed</button>` : '')
-    + ((d.history || []).length ? `<span class="dv-hist">Earlier: ${d.history.slice().reverse().map(h => `till ${fmtDate(h.expiry, true)}${h.number ? ' · ' + esc(maskNo(h.number)) : ''}`).join('; ')}</span>` : '');
+    + ((d.history || []).length ? `<span class="dv-hist">Earlier: ${d.history.slice().reverse().map(h => `till ${fmtDate(h.expiry, true)}${h.number ? ' · ' + esc(numOneLine(maskNo(h.number))) : ''}`).join('; ')}</span>` : '');
   if ($('dvRenew')) $('dvRenew').addEventListener('click', () => renewDoc(id));
   const sh = $('dvNumShow'); if (sh) sh.addEventListener('click', async () => { const on = sh.textContent === 'Show';
     if (!on) { $('dvNum').textContent = docNumShown(d); sh.textContent = 'Show'; return; }
@@ -7749,7 +7756,7 @@ function runSearchBase() {
       const own = docOwners(d), files = docFilesOf(d.id).map(f => f.name + ' ' + (f.txt || '')).join(' ');
       const hay = norm([d.title, own.join(' '), d.who, d.docType, docGroup(d), d.number, d.numTail, d.notes, d.issuer, d.fy ? 'fy ' + d.fy + ' ' + d.fy : '', docYears(d).join(' '), files].join(' | '));
       if (!toks.every(tk => hay.includes(tk) || (PERSON_ALIAS[tk] && hay.includes(PERSON_ALIAS[tk].toLowerCase())))) return;
-      const sub = [docGroup(d) + ' › ' + d.docType, d.fy ? 'FY ' + d.fy : '', docNumShown(d)].filter(Boolean).join(' · ');
+      const sub = [docGroup(d) + ' › ' + d.docType, d.fy ? 'FY ' + d.fy : '', numOneLine(docNumShown(d))].filter(Boolean).join(' · ');
       const plainHay = norm([d.title, own.join(' '), d.who, d.docType, docGroup(d), d.number, d.numTail, d.notes, d.issuer, docFilesOf(d.id).map(f => f.name).join(' ')].join(' '));
       const sn = toks.some(tk => !plainHay.includes(tk)) ? docTextSnippet(d, toks) : null;      // found inside a PDF's words
       docHits.push({ k: 'Doc', id: d.id, own, t: hl(d.title, toks[0]) + ` · <b>${esc(own.join(' & '))}</b><br><small class="muted">${esc(sub)}</small>${sn ? `<br><small class="muted">📄 ${sn.html}</small>` : ''}`, s: own.join(' & ') });
@@ -9871,6 +9878,7 @@ const WHATS_NEW = [
   { t: '<b>Fixed — monthly check-up</b>: each day-to-day estimate now shows how much of it was used, from its own account first. Before, every estimate showed the same total (e.g. “₹368 spent” three times).', priv: true },
   { t: '<b>Work out the month</b> treats a short account and an over account as one transfer only when money really moves between them (bank → cash, a card’s bill account → the card, or a regular or past transfer). Before, it could pair a card with an unrelated account.', priv: true },
   { t: '<b>Udhaar give (estimate)</b>: udhaar you really give that person now reduces the planned amount, rupee for rupee, from the month the plan item was made until 2 months after the planned month. Before, one entry near the month removed the whole estimate, and anything earlier was counted twice.', priv: true },
+  { t: '<b>Documents</b>: Number / ID can have several lines (press Enter for a new line) — e.g. an account number and its IFSC. Lists show the lines side by side; the document shows them one under the other; each line is masked on its own.' },
   { t: '<b>Fixed</b>: switching to another tab or app while editing a document, a date or a bill closed the editor. It is now saved in the background and stays open; if the decoy screen comes up, the same editor opens again after you unlock.' },
   { t: '<b>A layout for the computer</b>: on a window wider than 1024 px the sections sit in a sidebar on the left, lists use the full width in columns, and entries, notes and other screens open as a panel on the right with the list still in view. Statements, ledgers, the monthly check-up and documents use most of the screen. The iPhone layout is unchanged.' },
   { t: '<b>👥 Who holds what</b>: each group now lists its accounts with their balances, then the group’s total.', priv: true },
