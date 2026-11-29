@@ -172,7 +172,13 @@ async function sealDocNumber(d) {
   return false;
 }
 async function sealDocNumbers() { for (const d of all('doc')) if (d.lockFiles && d.number && await sealDocNumber(d)) put(d, { render: false }); }
-function maskNo(n) { const s = String(n || '').trim(); return s.replace(/[\s-]/g, '').length >= 8 ? '•••• ' + s.replace(/[\s-]/g, '').slice(-4) : s; }
+/* v2.38.2: a number can have several lines (e.g. account number on one, IFSC on the next) — each line is masked on its own */
+function maskNo(n) { const one = s => s.replace(/[\s-]/g, '').length >= 8 ? '•••• ' + s.replace(/[\s-]/g, '').slice(-4) : s;
+  return String(n || '').trim().split(/\n/).map(l => l.trim()).filter(Boolean).map(one).join('\n'); }
+const numOneLine = s => String(s || '').replace(/\s*\n\s*/g, ' · ');          // in lists, the lines sit side by side
+const numClean = s => String(s || '').replace(/\r\n?/g, '\n').split('\n').map(l => l.trimEnd()).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+function numGrow(el) { if (!el) return; el.style.height = 'auto'; el.style.height = Math.max(44, el.scrollHeight + 2) + 'px'; }
+document.addEventListener('input', e => { if (e.target && e.target.classList && e.target.classList.contains('num-area')) numGrow(e.target); }, true);   // v2.38.2: grows as you type
 function showDoc(id) { if (docFilesOf(id).length) openDocView(id); else openDoc(id); }
 
 /* ---------- editor: file list, add, remove, lock ---------- */
@@ -294,11 +300,11 @@ function renewDoc(id) {
   const plainNo = !d.numEnc;
   planSheet('Renewed — ' + d.title, `<p class="hint" style="margin:0 4px 10px">The current details move to “Earlier”, with its files marked as earlier copies. Nothing is deleted.</p>
     <div class="field"><label>New ${esc(dueWord(d.dueKind || 'expiry'))} date</label><input type="date" id="rnExp" min="${todayISO()}"></div>
-    ${plainNo ? `<div class="field"><label>New number (leave blank if the same)</label><input id="rnNum" autocapitalize="characters" autocomplete="off"></div>` : ''}`,
+    ${plainNo ? `<div class="field"><label>New number (leave blank if the same)</label><textarea id="rnNum" class="num-area" rows="1" autocapitalize="characters" spellcheck="false" autocomplete="off"></textarea></div>` : ''}`,
     () => {
       const ex = $('rnExp').value; if (!ISO_DATE_RX.test(ex)) { planMsg('Pick the new date.', true); return false; }
       if (ex <= d.expiry) { planMsg('The new date should be after ' + fmtDate(d.expiry, true) + '.', true); return false; }
-      const nn = plainNo && $('rnNum') ? $('rnNum').value.trim() : '', today = todayISO();
+      const nn = plainNo && $('rnNum') ? numClean($('rnNum').value) : '', today = todayISO();
       d.history = [...(d.history || []), { expiry: d.expiry, number: plainNo ? (d.number || '') : '', renewedOn: today }].slice(-10);
       docFilesOf(id).forEach(f => { if (!f.prevUntil) { f.prevUntil = d.expiry; put(f, { render: false }); } });
       d.expiry = ex; if (nn) d.number = nn;
@@ -315,7 +321,7 @@ function openDocView(id) {
   $('dvMeta').innerHTML = (d.who ? `<span>👤 ${esc(docOwners(d).join(' & '))}</span>` : '') + `<span>${esc(d.docType || '')}</span>` + (docNumShown(d) ? `<span class="mono" id="dvNum">${esc(docNumShown(d))}</span>`
       + (d.numEnc || maskNo(d.number) !== d.number ? '<button class="linkbtn" id="dvNumShow" style="padding:0 2px">Show</button>' : '') + '<button class="linkbtn" id="dvNumCopy" style="padding:0 2px">Copy</button>' : '')
     + (d.expiry ? `<span class="${days < 0 ? 'warn' : ''}">${days < 0 ? 'expired' : 'expires'} ${fmtDate(d.expiry, true)}</span><button class="linkbtn" id="dvRenew" style="padding:0 2px">↻ Renewed</button>` : '')
-    + ((d.history || []).length ? `<span class="dv-hist">Earlier: ${d.history.slice().reverse().map(h => `till ${fmtDate(h.expiry, true)}${h.number ? ' · ' + esc(maskNo(h.number)) : ''}`).join('; ')}</span>` : '');
+    + ((d.history || []).length ? `<span class="dv-hist">Earlier: ${d.history.slice().reverse().map(h => `till ${fmtDate(h.expiry, true)}${h.number ? ' · ' + esc(numOneLine(maskNo(h.number))) : ''}`).join('; ')}</span>` : '');
   if ($('dvRenew')) $('dvRenew').addEventListener('click', () => renewDoc(id));
   const sh = $('dvNumShow'); if (sh) sh.addEventListener('click', async () => { const on = sh.textContent === 'Show';
     if (!on) { $('dvNum').textContent = docNumShown(d); sh.textContent = 'Show'; return; }
