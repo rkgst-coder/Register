@@ -643,6 +643,7 @@ function planMonthSheet(ym) {
   $('pmPrev').addEventListener('click', () => { if (ym > c.startMonth) go(-1); else planMsg('This is the first month of the plan.', true); });
   $('pmNext').addEventListener('click', () => go(1));
   $('pmPick').addEventListener('change', e => { const v = e.target.value; if (ymOk(v) && v !== ym) { if (v < c.startMonth) { planMsg('That is before the plan starts.', true); e.target.value = ym; return; } if (planMonthSave(ym, true) !== false) planMonthSheet(v); } });   // v2.27
+  $('shPlan').classList.add('wide', 'cu'); Sheets.side();   // v2.38: the check-up uses the wide panel, in two columns
 }
 function planMonthSave(ym, quiet) {
   const c = planCfg(), root = $('pshBody'); if (!root || !c) return true;

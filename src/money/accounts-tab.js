@@ -94,6 +94,7 @@ function renderAccts() {
 
 /* ---------- one reusable sheet ---------- */
 function planSheet(title, html, onSave, saveLabel) {
+  $('shPlan').classList.remove('wide', 'cu');   // v2.38: planMonthSheet makes it wide again
   $('pshTitle').textContent = title;
   $('pshSave').textContent = saveLabel || 'Save';
   $('pshBody').innerHTML = html + '<div class="msg" id="pshMsg"></div>';
