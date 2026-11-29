@@ -167,15 +167,20 @@ function dl(blob, name) {
 }
 /* On iPhone the share sheet is the natural "Save to Files / send" path. Falls back to a download. */
 let shareBusy = false;                         // v2.21: a second tap while the share sheet is opening is ignored
+/* v2.38.3: on a computer (mouse, no touch screen) files are saved to the computer instead of opening the Windows /
+   Mac share window, which has no Save. On the phone they go to the share sheet as before. */
+const onComputer = () => { try { return matchMedia('(hover: hover) and (pointer: fine)').matches; } catch (e) { return false; } };
+const shareFilesOk = files => !onComputer() && !!navigator.canShare && navigator.canShare({ files });
+const savedNote = n => toast(`Saved to this computer${n > 1 ? ` (${n} files)` : ''} — usually the Downloads folder.`);
 async function shareOrDownload(text, name, mime) {
   if (shareBusy) return; shareBusy = true;
   const blob = new Blob([text], { type: mime || 'text/plain' });
   try {
     const file = new File([blob], name, { type: mime || 'text/plain' });
-    if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: name }); return true; }
+    if (shareFilesOk([file])) { await navigator.share({ files: [file], title: name }); return true; }
   } catch (e) { if (e && e.name === 'AbortError') return false; RLOG.warn('share failed', e); }
   finally { shareBusy = false; }
-  dl(blob, name);
+  dl(blob, name); if (onComputer()) savedNote(1);
   return true;
 }
 

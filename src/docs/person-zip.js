@@ -58,9 +58,9 @@ async function exportPersonZip(p) {
   const name = `${root} documents ${todayISO()}.zip`, file = new File([zip], name, { type: 'application/zip' });
   const nDoc = files.filter(x => !/\/(index\.csv|Emergency sheet\.txt)$/.test(x.name)).length;
   jobDone(`Ready: ${nDoc} file${nDoc === 1 ? '' : 's'} + index${files.some(x => /Emergency sheet/.test(x.name)) ? ' + emergency sheet' : ''}, ${fmtBytes(zip.size)}.${bad.length ? ` Not included: ${bad.slice(0, 5).join('; ')}${bad.length > 5 ? '…' : ''}.` : ''}${lockedSkip ? ` ${lockedSkip} locked file${lockedSkip > 1 ? 's were' : ' was'} left out — open Money first to include them.` : ''}`, bad.length > 0);
-  $('jbNote').innerHTML = `<div class="btn-row"><button class="btn brass" id="jbShare">Share or save the zip</button></div><p class="hint">The zip is not encrypted. Keep it somewhere safe.</p>`;
+  $('jbNote').innerHTML = `<div class="btn-row"><button class="btn brass" id="jbShare">${onComputer() ? '⤓ Save the zip to this computer' : 'Share or save the zip'}</button></div><p class="hint">The zip is not encrypted. Keep it somewhere safe.</p>`;
   $('jbShare').addEventListener('click', async () => {        // a fresh tap: iPhone only shares straight after one
-    try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: name }); return; } } catch (e) { if (e && e.name === 'AbortError') return; RLOG.warn('zip share', e.message); }
+    try { if (shareFilesOk([file])) { await navigator.share({ files: [file], title: name }); return; } } catch (e) { if (e && e.name === 'AbortError') return; RLOG.warn('zip share', e.message); }
     dl(zip, name);
   });
 }

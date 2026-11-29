@@ -153,8 +153,8 @@ $('rpGo').addEventListener('click', async () => {
     const R = reportData(from, to, label), blob = await makeReportPdf(R), name = `Money report ${label}.pdf`;
     const file = new File([blob], name, { type: 'application/pdf' });
     m.className = 'msg ok'; m.textContent = `Ready — ${R.n} entries.`;
-    try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: name }); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
-    dl(blob, name);
+    try { if (shareFilesOk([file])) { await navigator.share({ files: [file], title: name }); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
+    dl(blob, name); if (onComputer()) savedNote(1);
   } catch (e) { RLOG.error('report', e); m.className = 'msg err'; m.textContent = 'Could not make the report: ' + e.message; }
 });
 

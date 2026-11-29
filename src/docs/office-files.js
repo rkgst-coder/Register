@@ -28,7 +28,7 @@ async function renderOfficeInto(box, f, blob) {
   const wire = () => {
     const o = box.querySelector('[data-dvopen]'), sv = box.querySelector('[data-dvsave]');
     if (o) o.addEventListener('click', async () => { const file = new File([blob], f.name, { type: f.mime || blob.type || 'application/octet-stream' });
-      try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: f.name }); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
+      try { if (shareFilesOk([file])) { await navigator.share({ files: [file], title: f.name }); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
       dl(file, f.name); });
     if (sv) sv.addEventListener('click', () => dl(blob, f.name));
   };
