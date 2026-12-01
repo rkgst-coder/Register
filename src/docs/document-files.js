@@ -437,7 +437,11 @@ function openDocShare() {
   shareTitle = null; resetShare(); dsModeInit(fs.length);
   Sheets.open('shDocShare');
 }
-function resetShare() { shareReady = null; $('dsGo').textContent = 'Share'; $('dsMsg').className = 'msg'; $('dsMsg').textContent = ''; }
+let shareVia = false;   // v2.38.3: "Share…" on a computer
+function shareGoLabel(word) { return onComputer() ? (word === 'now' ? '⤓ Save now' : word === 'anyway' ? '⤓ Save anyway' : '⤓ Save to this computer') : (word === 'now' ? 'Share now' : word === 'anyway' ? 'Share anyway' : 'Share'); }
+function resetShare() { shareReady = null; $('dsGo').textContent = shareGoLabel();
+  if (onComputer() && navigator.canShare && !$('dsAlt')) { const b = document.createElement('button'); b.type = 'button'; b.id = 'dsAlt'; b.className = 'btn ghost block'; b.style.marginTop = '8px'; b.textContent = 'Share… (Mail, WhatsApp, nearby)';
+    b.addEventListener('click', () => { shareVia = true; $('dsGo').click(); }); $('dsGo').insertAdjacentElement('afterend', b); } $('dsMsg').className = 'msg'; $('dsMsg').textContent = ''; }
 $('dsWm').addEventListener('change', () => { $('dsTextWrap').classList.toggle('hidden', !$('dsWm').checked); resetShare(); });
 $('shDocShare').addEventListener('input', e => { if (e.target.id !== 'dsWm') resetShare(); });
 function stampCanvas(g, w, h, text) {
@@ -491,22 +495,23 @@ async function watermarkPdf(blob, text) {
   });
   return new Blob([await pdf.save()], { type: 'application/pdf' });
 }
-async function doShare(files, firstTry) {
+async function doShare(files, firstTry, via) {
   const title = shareTitle || (records[viewDocId] && records[viewDocId].title) || 'Document';
   try {
-    if (navigator.canShare && navigator.canShare({ files })) { await navigator.share({ files, title }); Sheets.close('shDocShare'); if (shareTitle) { docSel = null; renderDocs(); } return; }
-    files.forEach(f => dl(f, f.name)); Sheets.close('shDocShare'); return;
+    if ((via || shareFilesOk(files)) && navigator.canShare && navigator.canShare({ files })) { await navigator.share({ files, title }); Sheets.close('shDocShare'); if (shareTitle) { docSel = null; renderDocs(); } return; }
+    files.forEach((f, i) => setTimeout(() => dl(f, f.name), i * 400)); Sheets.close('shDocShare'); if (onComputer()) savedNote(files.length); return;   // v2.38.3: spaced, so Chrome keeps each one
   } catch (e) {
     if (e && e.name === 'AbortError') return;
     if (e && e.name === 'NotAllowedError' && firstTry) {           // iPhone wants a fresh tap after slow preparation
-      $('dsGo').textContent = 'Share now'; $('dsMsg').className = 'msg ok';
+      $('dsGo').textContent = shareGoLabel('now'); $('dsMsg').className = 'msg ok';
       $('dsMsg').textContent = ($('dsMsg').textContent + ' Ready. Tap "Share now".').trim(); return;
     }
     $('dsMsg').className = 'msg err'; $('dsMsg').textContent = 'Sharing failed: ' + (e.message || e);
   }
 }
 $('dsGo').addEventListener('click', async () => {
-  if (shareReady) { await doShare(shareReady, false); return; }
+  const via = shareVia; shareVia = false;
+  if (shareReady) { await doShare(shareReady, false, via); return; }
   const ids = $$('[data-dsf]', $('dsFiles')).filter(c => c.checked).map(c => c.dataset.dsf);
   const msg = $('dsMsg');
   if (!ids.length) { msg.className = 'msg err'; msg.textContent = 'Pick at least one file.'; return; }
@@ -535,8 +540,8 @@ $('dsGo').addEventListener('click', async () => {
   }
   $('dsGo').disabled = false; shareReady = files;
   msg.className = notes.length ? 'msg err' : 'msg'; msg.textContent = notes.join(' ');
-  if (wm && notes.some(n => /without a watermark/.test(n))) { $('dsGo').textContent = 'Share anyway'; return; }   // you asked for a watermark: confirm first
-  await doShare(files, true);
+  if (wm && notes.some(n => /without a watermark/.test(n))) { $('dsGo').textContent = shareGoLabel('anyway'); return; }   // you asked for a watermark: confirm first
+  await doShare(files, true, via);
 });
 
 /* ---------- common documents quick add ---------- */

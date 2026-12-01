@@ -5,7 +5,7 @@
    Settings → Diagnostics → Download log as register-log-YYYY-MM-DD.txt.
    ======================================================================== */
 'use strict';
-const APP_VERSION = '2.38.2';
+const APP_VERSION = '2.38.3';
 /* index.html names the app.js it was built with; a mismatch means one of the two files was not updated */
 const PAGE_VERSION = (document.querySelector('meta[name="app-version"]') || {}).content || '';
 const LOG_KEY = 'r2_log';
@@ -204,15 +204,20 @@ function dl(blob, name) {
 }
 /* On iPhone the share sheet is the natural "Save to Files / send" path. Falls back to a download. */
 let shareBusy = false;                         // v2.21: a second tap while the share sheet is opening is ignored
+/* v2.38.3: on a computer (mouse, no touch screen) files are saved to the computer instead of opening the Windows /
+   Mac share window, which has no Save. On the phone they go to the share sheet as before. */
+const onComputer = () => { try { return matchMedia('(hover: hover) and (pointer: fine)').matches; } catch (e) { return false; } };
+const shareFilesOk = files => !onComputer() && !!navigator.canShare && navigator.canShare({ files });
+const savedNote = n => toast(`Saved to this computer${n > 1 ? ` (${n} files)` : ''} — usually the Downloads folder.`);
 async function shareOrDownload(text, name, mime) {
   if (shareBusy) return; shareBusy = true;
   const blob = new Blob([text], { type: mime || 'text/plain' });
   try {
     const file = new File([blob], name, { type: mime || 'text/plain' });
-    if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: name }); return true; }
+    if (shareFilesOk([file])) { await navigator.share({ files: [file], title: name }); return true; }
   } catch (e) { if (e && e.name === 'AbortError') return false; RLOG.warn('share failed', e); }
   finally { shareBusy = false; }
-  dl(blob, name);
+  dl(blob, name); if (onComputer()) savedNote(1);
   return true;
 }
 
@@ -2993,7 +2998,11 @@ function openDocShare() {
   shareTitle = null; resetShare(); dsModeInit(fs.length);
   Sheets.open('shDocShare');
 }
-function resetShare() { shareReady = null; $('dsGo').textContent = 'Share'; $('dsMsg').className = 'msg'; $('dsMsg').textContent = ''; }
+let shareVia = false;   // v2.38.3: "Share…" on a computer
+function shareGoLabel(word) { return onComputer() ? (word === 'now' ? '⤓ Save now' : word === 'anyway' ? '⤓ Save anyway' : '⤓ Save to this computer') : (word === 'now' ? 'Share now' : word === 'anyway' ? 'Share anyway' : 'Share'); }
+function resetShare() { shareReady = null; $('dsGo').textContent = shareGoLabel();
+  if (onComputer() && navigator.canShare && !$('dsAlt')) { const b = document.createElement('button'); b.type = 'button'; b.id = 'dsAlt'; b.className = 'btn ghost block'; b.style.marginTop = '8px'; b.textContent = 'Share… (Mail, WhatsApp, nearby)';
+    b.addEventListener('click', () => { shareVia = true; $('dsGo').click(); }); $('dsGo').insertAdjacentElement('afterend', b); } $('dsMsg').className = 'msg'; $('dsMsg').textContent = ''; }
 $('dsWm').addEventListener('change', () => { $('dsTextWrap').classList.toggle('hidden', !$('dsWm').checked); resetShare(); });
 $('shDocShare').addEventListener('input', e => { if (e.target.id !== 'dsWm') resetShare(); });
 function stampCanvas(g, w, h, text) {
@@ -3047,22 +3056,23 @@ async function watermarkPdf(blob, text) {
   });
   return new Blob([await pdf.save()], { type: 'application/pdf' });
 }
-async function doShare(files, firstTry) {
+async function doShare(files, firstTry, via) {
   const title = shareTitle || (records[viewDocId] && records[viewDocId].title) || 'Document';
   try {
-    if (navigator.canShare && navigator.canShare({ files })) { await navigator.share({ files, title }); Sheets.close('shDocShare'); if (shareTitle) { docSel = null; renderDocs(); } return; }
-    files.forEach(f => dl(f, f.name)); Sheets.close('shDocShare'); return;
+    if ((via || shareFilesOk(files)) && navigator.canShare && navigator.canShare({ files })) { await navigator.share({ files, title }); Sheets.close('shDocShare'); if (shareTitle) { docSel = null; renderDocs(); } return; }
+    files.forEach((f, i) => setTimeout(() => dl(f, f.name), i * 400)); Sheets.close('shDocShare'); if (onComputer()) savedNote(files.length); return;   // v2.38.3: spaced, so Chrome keeps each one
   } catch (e) {
     if (e && e.name === 'AbortError') return;
     if (e && e.name === 'NotAllowedError' && firstTry) {           // iPhone wants a fresh tap after slow preparation
-      $('dsGo').textContent = 'Share now'; $('dsMsg').className = 'msg ok';
+      $('dsGo').textContent = shareGoLabel('now'); $('dsMsg').className = 'msg ok';
       $('dsMsg').textContent = ($('dsMsg').textContent + ' Ready. Tap "Share now".').trim(); return;
     }
     $('dsMsg').className = 'msg err'; $('dsMsg').textContent = 'Sharing failed: ' + (e.message || e);
   }
 }
 $('dsGo').addEventListener('click', async () => {
-  if (shareReady) { await doShare(shareReady, false); return; }
+  const via = shareVia; shareVia = false;
+  if (shareReady) { await doShare(shareReady, false, via); return; }
   const ids = $$('[data-dsf]', $('dsFiles')).filter(c => c.checked).map(c => c.dataset.dsf);
   const msg = $('dsMsg');
   if (!ids.length) { msg.className = 'msg err'; msg.textContent = 'Pick at least one file.'; return; }
@@ -3091,8 +3101,8 @@ $('dsGo').addEventListener('click', async () => {
   }
   $('dsGo').disabled = false; shareReady = files;
   msg.className = notes.length ? 'msg err' : 'msg'; msg.textContent = notes.join(' ');
-  if (wm && notes.some(n => /without a watermark/.test(n))) { $('dsGo').textContent = 'Share anyway'; return; }   // you asked for a watermark: confirm first
-  await doShare(files, true);
+  if (wm && notes.some(n => /without a watermark/.test(n))) { $('dsGo').textContent = shareGoLabel('anyway'); return; }   // you asked for a watermark: confirm first
+  await doShare(files, true, via);
 });
 
 /* ---------- common documents quick add ---------- */
@@ -5048,7 +5058,7 @@ function planMonthSheet(ym) {
   $('pmPrev').addEventListener('click', () => { if (ym > c.startMonth) go(-1); else planMsg('This is the first month of the plan.', true); });
   $('pmNext').addEventListener('click', () => go(1));
   $('pmPick').addEventListener('change', e => { const v = e.target.value; if (ymOk(v) && v !== ym) { if (v < c.startMonth) { planMsg('That is before the plan starts.', true); e.target.value = ym; return; } if (planMonthSave(ym, true) !== false) planMonthSheet(v); } });   // v2.27
-  $('shPlan').classList.add('wide', 'cu'); Sheets.side();   // v2.38: the check-up uses the wide panel, in two columns
+  $('shPlan').classList.add('cu'); Sheets.side();   // v2.38.3: one column you scroll down, as on the phone (v2.38 used most of the screen in two columns)
 }
 function planMonthSave(ym, quiet) {
   const c = planCfg(), root = $('pshBody'); if (!root || !c) return true;
@@ -6695,8 +6705,8 @@ $('rpGo').addEventListener('click', async () => {
     const R = reportData(from, to, label), blob = await makeReportPdf(R), name = `Money report ${label}.pdf`;
     const file = new File([blob], name, { type: 'application/pdf' });
     m.className = 'msg ok'; m.textContent = `Ready — ${R.n} entries.`;
-    try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: name }); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
-    dl(blob, name);
+    try { if (shareFilesOk([file])) { await navigator.share({ files: [file], title: name }); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
+    dl(blob, name); if (onComputer()) savedNote(1);
   } catch (e) { RLOG.error('report', e); m.className = 'msg err'; m.textContent = 'Could not make the report: ' + e.message; }
 });
 
@@ -9878,6 +9888,8 @@ const WHATS_NEW = [
   { t: '<b>Fixed — monthly check-up</b>: each day-to-day estimate now shows how much of it was used, from its own account first. Before, every estimate showed the same total (e.g. “₹368 spent” three times).', priv: true },
   { t: '<b>Work out the month</b> treats a short account and an over account as one transfer only when money really moves between them (bank → cash, a card’s bill account → the card, or a regular or past transfer). Before, it could pair a card with an unrelated account.', priv: true },
   { t: '<b>Udhaar give (estimate)</b>: udhaar you really give that person now reduces the planned amount, rupee for rupee, from the month the plan item was made until 2 months after the planned month. Before, one entry near the month removed the whole estimate, and anything earlier was counted twice.', priv: true },
+  { t: '<b>Monthly check-up on a computer</b>: back to one column you scroll down, as on the phone, in a panel beside the list (it was spread across most of the screen in two columns).', priv: true },
+  { t: '<b>On a computer, Share saves the file</b>: sharing a document (and backups, Excel exports, the money report, a person’s ZIP) now saves the file to the computer — usually Downloads — instead of opening the Windows share window, which had no Save. “Share… (Mail, WhatsApp, nearby)” is still there under it. The iPhone is unchanged.' },
   { t: '<b>Documents</b>: Number / ID can have several lines (press Enter for a new line) — e.g. an account number and its IFSC. Lists show the lines side by side; the document shows them one under the other; each line is masked on its own.' },
   { t: '<b>Fixed</b>: switching to another tab or app while editing a document, a date or a bill closed the editor. It is now saved in the background and stays open; if the decoy screen comes up, the same editor opens again after you unlock.' },
   { t: '<b>A layout for the computer</b>: on a window wider than 1024 px the sections sit in a sidebar on the left, lists use the full width in columns, and entries, notes and other screens open as a panel on the right with the list still in view. Statements, ledgers, the monthly check-up and documents use most of the screen. The iPhone layout is unchanged.' },
@@ -10121,9 +10133,9 @@ async function exportPersonZip(p) {
   const name = `${root} documents ${todayISO()}.zip`, file = new File([zip], name, { type: 'application/zip' });
   const nDoc = files.filter(x => !/\/(index\.csv|Emergency sheet\.txt)$/.test(x.name)).length;
   jobDone(`Ready: ${nDoc} file${nDoc === 1 ? '' : 's'} + index${files.some(x => /Emergency sheet/.test(x.name)) ? ' + emergency sheet' : ''}, ${fmtBytes(zip.size)}.${bad.length ? ` Not included: ${bad.slice(0, 5).join('; ')}${bad.length > 5 ? '…' : ''}.` : ''}${lockedSkip ? ` ${lockedSkip} locked file${lockedSkip > 1 ? 's were' : ' was'} left out — open Money first to include them.` : ''}`, bad.length > 0);
-  $('jbNote').innerHTML = `<div class="btn-row"><button class="btn brass" id="jbShare">Share or save the zip</button></div><p class="hint">The zip is not encrypted. Keep it somewhere safe.</p>`;
+  $('jbNote').innerHTML = `<div class="btn-row"><button class="btn brass" id="jbShare">${onComputer() ? '⤓ Save the zip to this computer' : 'Share or save the zip'}</button></div><p class="hint">The zip is not encrypted. Keep it somewhere safe.</p>`;
   $('jbShare').addEventListener('click', async () => {        // a fresh tap: iPhone only shares straight after one
-    try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: name }); return; } } catch (e) { if (e && e.name === 'AbortError') return; RLOG.warn('zip share', e.message); }
+    try { if (shareFilesOk([file])) { await navigator.share({ files: [file], title: name }); return; } } catch (e) { if (e && e.name === 'AbortError') return; RLOG.warn('zip share', e.message); }
     dl(zip, name);
   });
 }
@@ -10805,7 +10817,7 @@ async function renderOfficeInto(box, f, blob) {
   const wire = () => {
     const o = box.querySelector('[data-dvopen]'), sv = box.querySelector('[data-dvsave]');
     if (o) o.addEventListener('click', async () => { const file = new File([blob], f.name, { type: f.mime || blob.type || 'application/octet-stream' });
-      try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: f.name }); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
+      try { if (shareFilesOk([file])) { await navigator.share({ files: [file], title: f.name }); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
       dl(file, f.name); });
     if (sv) sv.addEventListener('click', () => dl(blob, f.name));
   };

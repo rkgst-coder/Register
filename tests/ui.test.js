@@ -338,6 +338,36 @@ async function fresh(browser) {
     await page.evaluate(() => { records.dml.number = 'ABCDE1234F'; }); T.ok('a one-line number is masked as before', await page.evaluate(() => maskNo('ABCDE1234F')) === '•••• 234F');
     T.ok('no errors on the page (v2.38.2)', errs.length === 0, errs.join(' ; ').slice(0, 300));
     await ctx.close(); }
+
+  /* ---- 8. v2.38.3: on a computer, Share saves the file; on the phone it still shares ---- */
+  for (const phone of [false, true]) {
+    const ctx = await browser.newContext(phone ? { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, serviceWorkers: 'block', acceptDownloads: true } : { viewport: { width: 1440, height: 900 }, serviceWorkers: 'block', acceptDownloads: true });
+    const page = await ctx.newPage(), errs = []; page.on('pageerror', e => errs.push(e.message)); page.on('dialog', d => d.dismiss().catch(() => {}));
+    await page.goto(BASE + '/index.html'); await page.waitForTimeout(2000);
+    await page.evaluate(() => { hideDecoy(); window.__shared = [];
+      navigator.canShare = () => true; navigator.share = async o => { window.__shared.push((o.files || []).map(f => f.name)); };
+      put({ id: 'dsh', type: 'doc', title: 'PAN card', deleted: false }, { render: true });
+      put({ id: 'dshf', type: 'docfile', docId: 'dsh', name: 'pan.pdf', mime: 'application/pdf', bytes: 5, fileId: 'drv1', deleted: false }, { render: true });
+      docPlain.set('dshf', { blob: new Blob(['%PDF-'], { type: 'application/pdf' }) });
+      viewDocId = 'dsh'; openDocShare(); });
+    await page.waitForTimeout(400);
+    const label = await page.locator('#dsGo').innerText(), alt = await page.locator('#dsAlt').count();
+    if (!phone) {
+      T.ok('computer: the button says “Save to this computer”, with “Share…” under it', /Save to this computer/.test(label) && alt === 1, label);
+      const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 5000 }).catch(() => null), page.locator('#dsGo').click()]);
+      T.ok('computer: the file is saved, not sent to the share window', dl && dl.suggestedFilename() === 'pan.pdf' && (await page.evaluate(() => window.__shared.length)) === 0, dl ? dl.suggestedFilename() : 'no download');
+      await page.evaluate(() => openDocShare()); await page.waitForTimeout(300); await page.locator('#dsAlt').click(); await page.waitForTimeout(500);
+      T.ok('computer: “Share…” still opens the share window', JSON.stringify(await page.evaluate(() => window.__shared)) === '[["pan.pdf"]]');
+      const [d2] = await Promise.all([page.waitForEvent('download', { timeout: 5000 }).catch(() => null), page.evaluate(() => shareOrDownload('a,b', 'export.csv', 'text/csv'))]);
+      T.ok('computer: exports and backups are saved too', d2 && d2.suggestedFilename() === 'export.csv');
+    } else {
+      T.ok('phone: the button still says “Share”, nothing extra', label === 'Share' && alt === 0, label);
+      await page.locator('#dsGo').click(); await page.waitForTimeout(500);
+      T.ok('phone: it goes to the share sheet as before', JSON.stringify(await page.evaluate(() => window.__shared)) === '[["pan.pdf"]]');
+    }
+    T.ok('no errors on the page (share, ' + (phone ? 'phone' : 'computer') + ')', errs.length === 0, errs.join(' ; ').slice(0, 300));
+    await ctx.close();
+  }
   await browser.close(); server.close();
   T.done();
 })().catch(T.crash);
