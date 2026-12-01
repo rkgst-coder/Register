@@ -1218,10 +1218,7 @@ html[data-theme="dark"] .note-rich mark{background:#6b5a16}
   html.side-on .sheet.open:not(.wide):not(.dlg){background:transparent}
   /* big content (statements, ledgers, the check-up, documents, the note editor) gets most of the screen */
   .sheet.wide .sheet-card{width:min(calc(100vw - var(--side-w) - 40px),1500px)}
-  #shPlan.cu .sheet-body{columns:2 520px;column-gap:32px}
-  #shPlan.cu .sheet-body>.group,#shPlan.cu .sheet-body>.fix-box,#shPlan.cu .sheet-body>p{break-inside:avoid}
-  #shPlan.cu .sheet-body>h4{break-after:avoid}
-  #shPlan.cu .sheet-body>.btn,#shPlan.cu #mcBox{break-inside:avoid}
+  /* v2.38.3: the monthly check-up is an ordinary side panel — one column, like the phone */
   /* short questions stay small, in the middle */
   .sheet.dlg{align-items:center;justify-content:center;background:rgba(20,20,20,.32)}
   .sheet.dlg .sheet-card{width:min(560px,92vw);height:auto;max-height:86vh;border-radius:16px;transform:scale(.97);opacity:0;transition:transform .18s ease,opacity .18s ease}
