@@ -64,6 +64,7 @@
   "sync/catch-up.js",
   "sync/compare-with-sheet.js",
   "money/month-summary.js",
-  "money/udhaar-payments-fund-link.js"
+  "money/udhaar-payments-fund-link.js",
+  "money/scale-amounts.js"
  ]
 }

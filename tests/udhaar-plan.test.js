@@ -54,7 +54,7 @@ const res = JSON.parse(h.run(`(() => {
   let rows = planCompute(c, '2027-01');
   const nov = rows.find(r => r.ym === '2026-11'), dec = rows.find(r => r.ym === '2026-12'), oct = rows.find(r => r.ym === '2026-10');
   const startDec = nov.accts.a_sbi;
-  ok('Dec estimate = start balance × 3.6% ÷ 12', dec.intEst.a_sbi === Math.round(startDec * 0.003), dec.intEst.a_sbi + ' vs ' + Math.round(startDec * 0.003));
+  ok('Dec estimate = start balance × 3.6% ÷ 12 (to the paisa)', dec.intEst.a_sbi === Math.round(startDec * 0.003 * 100) / 100, dec.intEst.a_sbi + ' vs ' + Math.round(startDec * 0.003 * 100) / 100);
   ok('no interest before the month it was set', !oct.intEst.a_sbi);
   ok('the estimate is income', dec.inc >= dec.intEst.a_sbi);
   f({ kind: 'income', amount: 211, date: '2026-11-30', acct: 'a_sbi', desc: 'Int.Pd', category: 'Interest' }); storeVer++;

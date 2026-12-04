@@ -4057,7 +4057,7 @@ function planCompute(c, toMonth, mode, log) {          // v2.25: log (optional) 
       if (log) (log.udh[ym] = log.udh[ym] || []).push({ who: r.who.trim(), label: `Given to ${r.who.trim()} (estimate${got ? ', ' + fmtMoney(got) + ' already given' : ''})`, amt, src: 'est' });
     });
     const closedPast = ym < cur && !!(pmGet(ym) || {}).closed;               // v2.37: a checked month — what you did not tick did not happen
-    items.forEach(it => { if (!it.interest) return; if (it.rate && !it.changed && !it.done) it.a = Math.round(Math.max(0, bal0[it.to] || 0) * it.rate / 1200 * (it.every || 1)); intEst[it.to] = it.a; });
+    items.forEach(it => { if (!it.interest) return; if (it.rate && !it.changed && !it.done) it.a = Math.round(Math.max(0, bal0[it.to] || 0) * it.rate / 1200 * (it.every || 1) * 100) / 100;   /* v2.39: to the paisa, so ×10 / ÷100 scale exactly */ intEst[it.to] = it.a; });
     if (!actual) items.forEach(it => {
       if (it.done) return;
       if (!it.budget && closedPast) return;
@@ -4385,7 +4385,7 @@ function renderAccts() {
       <div class="plan-big ${handNow < 0 ? 'neg' : ''}" style="font-size:1.5rem">${rsShort(handNow)}</div>
       <div class="plan-split"><span>Bank & cash <b>${rsShort(liqNow)}</b></span>${cardNow ? `<span>Card dues <b>−${rsShort(cardNow)}</b></span>` : ''}${loanNow ? `<span>Loan balance (separate) <b>${rsShort(loanNow)}</b></span>` : ''}</div>
 </div>
-    <div class="btn-row" style="flex-wrap:wrap;margin:0 0 12px"><button class="btn ghost small" id="acOpen">Opening balances</button><button class="btn ghost small" id="acClose">Monthly check-up</button><button class="btn ghost small" id="acXlsx">Export Excel</button></div>
+    <div class="btn-row" style="flex-wrap:wrap;margin:0 0 12px"><button class="btn ghost small" id="acOpen">Opening balances</button><button class="btn ghost small" id="acClose">Monthly check-up</button><button class="btn ghost small" id="acXlsx">Export Excel</button><button class="btn ghost small" id="acScale">× Multiply amounts</button></div>
     <div class="acct-sortbar"><span class="hint" style="margin:0">Sort</span><button class="chip" id="acSort" aria-label="Change sort order">${sortLbl[sortMode]}</button></div>
     ${groups.map(([t, f]) => { const l = sorted(accts().filter(f)); return l.length ? `<div class="plan-sec" style="margin-top:10px"><h3 class="plan-h">${t}</h3><div class="group">${l.map(row).join('')}</div></div>` : ''; }).join('')}
     <button class="btn ghost small" id="acAdd">＋ Add account</button>
@@ -4405,6 +4405,7 @@ function renderAccts() {
   $('acOpen').addEventListener('click', openingSheet);
   $('acClose').addEventListener('click', () => planMonthSheet(pend[0] || (monthAdd(cur, -1) < c.startMonth ? c.startMonth : monthAdd(cur, -1))));
   $('acXlsx').addEventListener('click', exportXlsx);
+  if ($('acScale')) $('acScale').addEventListener('click', scaleSheet);   // v2.39
   $('acAdd').addEventListener('click', () => acctSheet(null));
   $('acRecAdd').addEventListener('click', () => recurSheet(null));
   $$('[data-stmneg]', body).forEach(t => t.addEventListener('click', ev => { ev.stopPropagation(); const [id, ym] = t.dataset.stmneg.split('|'); openStatement(id, { focus: ym, to: ym > (Stmt.to || '') ? planHorizon(c) : null }); }));   // v2.25: why it goes below ₹0
@@ -9901,6 +9902,7 @@ const WHATS_NEW = [
   { t: '<b>Fixed — monthly check-up</b>: each day-to-day estimate now shows how much of it was used, from its own account first. Before, every estimate showed the same total (e.g. “₹368 spent” three times).', priv: true },
   { t: '<b>Work out the month</b> treats a short account and an over account as one transfer only when money really moves between them (bank → cash, a card’s bill account → the card, or a regular or past transfer). Before, it could pair a card with an unrelated account.', priv: true },
   { t: '<b>Udhaar give (estimate)</b>: udhaar you really give that person now reduces the planned amount, rupee for rupee, from the month the plan item was made until 2 months after the planned month. Before, one entry near the month removed the whole estimate, and anything earlier was counted twice.', priv: true },
+  { t: '<b>× Multiply amounts</b> (Accounts): multiply every Money amount by 10, 100, 1000, ÷10, ÷100… or any number. Rates, dates and counts stay as they are, so every balance and total comes out multiplied the same way. A Drive backup is made first, and Undo is offered straight after.', priv: true },
   { t: '<b>Private notes are in Notes</b>: PNote has left Money. Your private notes are now in Notes → 🔒 Locked, which only appears while your private code is entered. They are the same notes, still encrypted.', priv: true },
   { t: '<b>One ＋ for money</b>: on every Money screen, Plan included, ＋ opens the same form — Spent, Received, Udhaar, Paid by someone, Transfer. The monthly check-up stays on its own button.', priv: true },
   { t: '<b>Simpler Ledger</b>: the 📊 Spending button is gone. Its income table (expected, received, not received, still to come) and expected savings are now in Accounts → Income & savings. Balances were already in Accounts.', priv: true },
@@ -12053,4 +12055,78 @@ function pairOk(from, to) {
   if (recurs().some(r => r.kind === 'transfer' && r.from === from.id && r.to === to.id)) return true;
   const since = isoLocal(new Date(Date.now() - 365 * 86400000));
   return all('fin').some(e => e.kind === 'transfer' && e.acct === from.id && e.to === to.id && (e.date || '') >= since && !/balance check/i.test(e.desc || ''));
+}
+/* ==========================================================================
+   v2.39 — MULTIPLY EVERY MONEY AMOUNT (e.g. ×10, ÷100)
+   Every stored amount is multiplied; rates (%), counts, days and dates are not,
+   so every figure the app works out (balances, statements, udhaar, the plan,
+   interest, EMI splits) comes out multiplied by the same number.
+   Not touched: locked notes (PNote), documents, text you typed.
+   A Drive backup is made first when Drive is set up, and Undo puts every
+   record back exactly as it was.
+   ======================================================================== */
+const SCALE_CHOICES = [[10, '×10'], [100, '×100'], [1000, '×1000'], [0.1, '÷10'], [0.01, '÷100'], [0.001, '÷1000'], [0.0001, '÷10000']];
+const r6 = n => Math.round(n * 1e6) / 1e6;
+/* one record → its multiplied copy, or null when nothing in it changes */
+function scaleRecord(r, f) {
+  const x = JSON.parse(JSON.stringify(r)); let n = 0;
+  const num = (o, k) => { if (o && o[k] != null && o[k] !== '' && isFinite(+o[k]) && +o[k] !== 0) { const was = o[k]; o[k] = typeof was === 'string' ? String(r6(+was * f)) : r6(+was * f); n++; } };
+  if (x.type === 'fin') { num(x, 'amount'); num(x, 'paidAmount'); (x.pays || []).forEach(p => num(p, 'amt')); }
+  else if (x.type === 'acct') { num(x, 'open'); num(x, 'amount'); num(x, 'emi'); if (x.sip) num(x.sip, 'amt'); (x.values || []).forEach(v => num(v, 'a')); if (x.int) num(x.int, 'amt'); if (x.billPlan) num(x.billPlan, 'amt'); }
+  else if (x.type === 'recur') { num(x, 'amt'); (x.steps || []).forEach(s => num(s, 'a')); }
+  else if (x.type === 'planmonth') { Object.values(x.items || {}).forEach(o => num(o, 'a')); (x.extra || []).forEach(o => num(o, 'a')); Object.keys(x.checked || {}).forEach(k => num(x.checked, k)); }
+  else if (x.type === 'goal') num(x, 'amt');
+  else if (x.type === 'budget') num(x, 'amount');
+  else if (x.type === 'plancfg') num(x, 'openingCash');
+  return n ? x : null;
+}
+const SCALE_TYPES = ['fin', 'acct', 'recur', 'planmonth', 'goal', 'budget', 'plancfg'];
+function scalePlan(f) { return Object.values(records).filter(r => !r.deleted && SCALE_TYPES.includes(r.type)).map(r => ({ was: r, now: scaleRecord(r, f) })).filter(x => x.now); }
+function applyScale(plan) {
+  plan.forEach(({ now }) => { const r = records[now.id]; if (!r) return; Object.keys(r).forEach(k => { if (!(k in now)) delete r[k]; }); Object.assign(r, now); put(r, { render: false }); });
+}
+function scaleSheet() {
+  if (!finUnlocked()) { toast('Enter your private code first.'); return; }
+  const c = planCfg(), worth = c ? balancesOn(c, todayISO()).money : null;
+  const nonzero = all('fin').map(e => +e.amount || 0).filter(v => v > 0), smallest = nonzero.length ? Math.min(...nonzero) : 0;
+  const cnt = t => all(t).length;
+  planSheet('Multiply all amounts', `<p class="hint" style="margin:0 4px 10px">Every amount in Money is multiplied by the number you pick: Ledger entries and udhaar (with every payment), opening balances, loans, EMIs, SIPs, fund values, recurring items, check-ups, goals and budgets. <b>Not changed:</b> interest and return rates (%), dates, days, number of EMIs, locked notes, documents and anything you typed as text.</p>
+    <div class="field"><label>Multiply by</label><div class="wrapchips" id="scF">${SCALE_CHOICES.map(([v, l], i) => `<button type="button" data-f="${v}" class="${i === 0 ? 'on' : ''}">${l}</button>`).join('')}<button type="button" data-f="other">Other</button></div>
+      <input id="scOther" class="hidden" inputmode="decimal" placeholder="e.g. 2.5 or 0.5" style="margin-top:8px"></div>
+    <div class="group pl-group" id="scPrev"></div>
+    <label class="switch-row" style="margin-top:10px"><span>I understand every amount changes, on all my devices<small>${driveOn() ? 'A backup is saved to your Drive folder first, and Undo is offered straight after.' : 'Drive is not set up, so no backup is made first — save one from Settings → Data if you want one. Undo is offered straight after.'}</small></span><input type="checkbox" class="sw" id="scOk"></label>`,
+    () => {
+      const f = scaleFactor();
+      if (!(f > 0) || f === 1) { planMsg('Pick a number other than 1.', true); return false; }
+      if (!$('scOk').checked) { planMsg('Tick “I understand…” to go ahead.', true); return false; }
+      runScale(f); return true;
+    }, 'Multiply');
+  const scaleFactor = () => { const on = $('scF').querySelector('.on'); if (!on) return NaN; return on.dataset.f === 'other' ? calcAmount($('scOther').value) : +on.dataset.f; };
+  const prev = () => {
+    const f = scaleFactor(), ok = f > 0 && f !== 1, plan = ok ? scalePlan(f) : [];
+    const li = (k, v, sub) => `<div class="pl-row"><span class="r-name">${k}${sub ? `<small class="dq-sub">${sub}</small>` : ''}</span><b class="mono">${v}</b></div>`;
+    $('scPrev').innerHTML = !ok ? li('Pick a number', '—') :
+      (worth != null ? li('Money you have', `${rsShort(worth)} → ${rsShort(worth * f)}`) : '')
+      + (smallest ? li('Smallest Ledger amount', `${rs(smallest)} → ${rs(r6(smallest * f))}`, r6(smallest * f) < 0.01 ? 'shows as ₹0.00 — kept to 6 decimals, so multiplying back restores it' : '') : '')
+      + li('Records changed', String(plan.length), `${cnt('fin')} Ledger entries · ${cnt('acct')} accounts · ${cnt('recur')} recurring · ${cnt('planmonth')} check-up months`);
+    $('pshSave').textContent = ok ? 'Multiply by ' + (f >= 1 ? f : '1/' + r6(1 / f)) : 'Multiply';
+  };
+  $$('#scF button').forEach(b => b.addEventListener('click', () => { $$('#scF button').forEach(x => x.classList.toggle('on', x === b)); $('scOther').classList.toggle('hidden', b.dataset.f !== 'other'); if (b.dataset.f === 'other') $('scOther').focus(); prev(); }));
+  $('scOther').addEventListener('input', prev);
+  prev();
+}
+async function runScale(f) {
+  const plan = scalePlan(f);
+  if (!plan.length) { toast('There are no amounts to change.'); return; }
+  if (driveOn()) {
+    toast('Saving a backup to Drive first…', null, null, 30000);
+    try { await AutoBackup.run(); } catch (e) { RLOG.error('scale backup', e); toast('Could not save the backup (' + e.message + '). Nothing was changed.'); return; }
+  }
+  const before = plan.map(x => JSON.parse(JSON.stringify(x.was)));
+  applyScale(plan); scheduleRender();
+  RLOG.info('scaled money amounts', f, plan.length);
+  toast(`Every amount multiplied by ${f >= 1 ? f : '1/' + r6(1 / f)} (${plan.length} records).`, 'Undo', () => {
+    before.forEach(b => { const r = records[b.id]; if (!r) return; Object.keys(r).forEach(k => { if (!(k in b)) delete r[k]; }); Object.assign(r, b); put(r, { render: false }); });
+    scheduleRender(); toast('Amounts put back as they were.');
+  }, 30000);
 }

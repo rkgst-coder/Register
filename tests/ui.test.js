@@ -407,6 +407,28 @@ async function fresh(browser) {
     T.ok('＋ on the Plan screen opens the money form (not the check-up)', F.add && F.kind === 'money' && !F.checkup, JSON.stringify(F));
     T.ok('no errors on the page (v2.39 notes)', errs.length === 0, errs.join(' ; ').slice(0, 300));
     await ctx.close(); }
+
+  /* ---- 11. v2.39: × Multiply amounts — the screen, the safety tick, Undo ---- */
+  { const { ctx, page, errs } = await fresh(browser);
+    await page.goto(BASE + '/index.html'); await page.waitForTimeout(2000);
+    await page.evaluate(async () => { hideDecoy(); await setupFinance('test-code-1234');
+      const add = r => put(Object.assign({ deleted: false }, r), { render: false });
+      add({ id: 'plan-cfg', type: 'plancfg', v: 3, startMonth: '2026-08', defAcct: 'a_sbi' }); add({ id: 'a_sbi', type: 'acct', kind: 'bank', name: 'RK SBI', open: 5000 });
+      add({ id: 'fx1', type: 'fin', kind: 'expense', amount: 250, date: '2026-10-05', acct: 'a_sbi', desc: 'Veg', category: 'Food', paidAmount: 0, settled: false });
+      showTab('money'); setPref('moneySeg', 'accts'); renderMoney(); });
+    await page.waitForTimeout(300);
+    await page.locator('#acScale').click(); await page.waitForTimeout(300);
+    await page.locator('#scF [data-f="0.01"]').click(); await page.waitForTimeout(200);
+    const prev = await page.locator('#scPrev').innerText();
+    T.ok('Multiply screen previews the change', /Money you have/.test(prev) && /Records changed\s*\n?\s*\d/.test(prev) && /Multiply by 1\/100/.test(await page.locator('#pshSave').innerText()), prev.replace(/\n+/g, ' | '));
+    await page.locator('#pshSave').click(); await page.waitForTimeout(200);
+    T.ok('nothing changes until “I understand” is ticked', await page.evaluate(() => records.fx1.amount === 250 && Sheets.isOpen('shPlan')));
+    await page.locator('#scOk').check(); await page.locator('#pshSave').click(); await page.waitForTimeout(500);
+    T.ok('÷100: ₹250 → ₹2.50 and opening ₹5,000 → ₹50', await page.evaluate(() => records.fx1.amount === 2.5 && records.a_sbi.open === 50));
+    await page.locator('.toast button, #toast button').first().click().catch(() => {}); await page.waitForTimeout(400);
+    T.ok('Undo puts every amount back', await page.evaluate(() => records.fx1.amount === 250 && records.a_sbi.open === 5000));
+    T.ok('no errors on the page (multiply)', errs.length === 0, errs.join(' ; ').slice(0, 300));
+    await ctx.close(); }
   await browser.close(); server.close();
   T.done();
 })().catch(T.crash);
