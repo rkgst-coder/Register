@@ -71,6 +71,7 @@ function renderAccts() {
     ${groups.map(([t, f]) => { const l = sorted(accts().filter(f)); return l.length ? `<div class="plan-sec" style="margin-top:10px"><h3 class="plan-h">${t}</h3><div class="group">${l.map(row).join('')}</div></div>` : ''; }).join('')}
     <button class="btn ghost small" id="acAdd">＋ Add account</button>
     ${archived.length ? `<details class="fold"><summary>Archived accounts (${archived.length})</summary><div class="group">${archived.map(row).join('')}</div></details>` : ''}
+    <div class="plan-sec"><h3 class="plan-h">Income &amp; savings</h3><div id="acDash"></div></div>
     <div class="plan-sec"><h3 class="plan-h">Recurring</h3>
       ${recurs().length ? recurGroupedHtml(r => `<button class="row plan-li" data-recur="${r.id}"><div class="row-main"><div class="row-title">${esc(r.name)}${r.budget || r.kind === 'udhgive' ? ' <span class="pill">estimate</span>' : ''}</div>
         <div class="row-sub">${dupEmiOf(r) ? `<span class="st st-late">same as ${esc(dupEmiOf(r).name)} EMI — counted twice</span>` : ''}<span>${r.kind === 'udhgive' ? 'udhaar to ' + esc(r.who || '?') + ' from ' + esc(acctName(r.from)) + ' · estimate' : r.kind === 'udhback' ? 'udhaar back from ' + esc(r.who || '?') + ' into ' + esc(acctName(r.to)) + ' · ' + esc(rs(udhOwedBy(r.who))) + ' still owed' : r.kind === 'income' ? 'into ' + esc(acctName(r.to)) : r.kind === 'expense' ? 'from ' + esc(acctName(r.from)) : esc(acctName(r.from)) + ' → ' + esc(acctName(r.to))}</span>
@@ -78,6 +79,7 @@ function renderAccts() {
         <span class="amt ${r.kind === 'income' || r.kind === 'udhback' ? 'pos' : r.kind === 'expense' || r.kind === 'udhgive' ? 'neg' : ''}">${rs(recurAmt(r, cur < r.start ? r.start : cur))}</span></button>`, cur) : '<p class="hint" style="margin:0 4px 8px">Nothing yet. Add salary, rent, household spending, monthly transfers or the credit-card bill.</p>'}
       <button class="btn ghost small" id="acRecAdd">＋ Add recurring item</button>
       <p class="hint">SIPs and EMIs are set inside their mutual fund and loan accounts. "Estimate" items (like household spending) are replaced by what you actually spend in the Ledger.</p></div>`;
+  try { renderDash('acDash', true); } catch (e) { RLOG.error('accounts income', e); }   // v2.39: moved here from the Ledger's Spending screen
   if ($('acPend')) $('acPend').addEventListener('click', () => planMonthSheet(pend[0]));
   $('acSort').addEventListener('click', () => { const o = ['order', 'amount', 'az']; setPref('acctSort', o[(o.indexOf(sortMode) + 1) % 3]); renderAccts(); });
   if ($('acGuideHide')) $('acGuideHide').addEventListener('click', () => { lsSetFlag('r2_acctGuideHidden'); renderAccts(); });

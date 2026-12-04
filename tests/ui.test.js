@@ -368,6 +368,22 @@ async function fresh(browser) {
     T.ok('no errors on the page (share, ' + (phone ? 'phone' : 'computer') + ')', errs.length === 0, errs.join(' ; ').slice(0, 300));
     await ctx.close();
   }
+
+  /* ---- 9. v2.39: no Spending button; its income table is in Accounts ---- */
+  { const { ctx, page, errs } = await fresh(browser);
+    await page.goto(BASE + '/index.html'); await page.waitForTimeout(2000);
+    const R = await page.evaluate(async () => { hideDecoy(); await setupFinance('test-code-1234');
+      const add = r => put(Object.assign({ deleted: false }, r), { render: false });
+      add({ id: 'plan-cfg', type: 'plancfg', v: 3, startMonth: '2026-08', defAcct: 'a_sbi' }); add({ id: 'a_sbi', type: 'acct', kind: 'bank', name: 'RK SBI', open: 1000 });
+      add({ id: 'rc_sal', type: 'recur', kind: 'income', name: 'My salary', amt: 500, every: 1, start: '2026-08', to: 'a_sbi' });
+      showTab('money'); setPref('moneySeg', 'ledger'); renderMoney(); const btn = !!$('finInsBtn');
+      setPref('moneySeg', 'accts'); renderMoney(); await new Promise(r => setTimeout(r, 300));
+      return { btn, txt: $('acDash') ? $('acDash').innerText : '' }; });
+    T.ok('the Ledger has no Spending button', !R.btn);
+    T.ok('Accounts shows Income & savings with the income table', /Expected savings/i.test(R.txt) && /My salary/.test(R.txt) && /Still to come/i.test(R.txt), R.txt.slice(0, 200));
+    T.ok('…without repeating the balances', !/Balances as on/i.test(R.txt) && !/Each account/i.test(R.txt));
+    T.ok('no errors on the page (v2.39)', errs.length === 0, errs.join(' ; ').slice(0, 300));
+    await ctx.close(); }
   await browser.close(); server.close();
   T.done();
 })().catch(T.crash);

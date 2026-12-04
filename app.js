@@ -5,7 +5,7 @@
    Settings → Diagnostics → Download log as register-log-YYYY-MM-DD.txt.
    ======================================================================== */
 'use strict';
-const APP_VERSION = '2.38.3';
+const APP_VERSION = '2.39.0';
 /* index.html names the app.js it was built with; a mismatch means one of the two files was not updated */
 const PAGE_VERSION = (document.querySelector('meta[name="app-version"]') || {}).content || '';
 const LOG_KEY = 'r2_log';
@@ -3319,7 +3319,7 @@ function initFinFilter() {
     if (open) setTimeout(() => $('finQ').focus(), 50);
   });
   $('finClearF').addEventListener('click', () => { clearFinFilter(); renderLedgerList(); });
-  $('finInsBtn').addEventListener('click', openInsights);
+  if ($('finInsBtn')) $('finInsBtn').addEventListener('click', openInsights);   // v2.39: the Spending button is gone; its income table is in Accounts
 }
 function clearFinFilter() { $('finQ').value = ''; $('finCatF').value = ''; $('finKindF').value = ''; $('finAllM').checked = false; if ($('finFilterDot')) $('finFilterDot').classList.add('hidden'); }
 initFinFilter();
@@ -4379,6 +4379,7 @@ function renderAccts() {
     ${groups.map(([t, f]) => { const l = sorted(accts().filter(f)); return l.length ? `<div class="plan-sec" style="margin-top:10px"><h3 class="plan-h">${t}</h3><div class="group">${l.map(row).join('')}</div></div>` : ''; }).join('')}
     <button class="btn ghost small" id="acAdd">＋ Add account</button>
     ${archived.length ? `<details class="fold"><summary>Archived accounts (${archived.length})</summary><div class="group">${archived.map(row).join('')}</div></details>` : ''}
+    <div class="plan-sec"><h3 class="plan-h">Income &amp; savings</h3><div id="acDash"></div></div>
     <div class="plan-sec"><h3 class="plan-h">Recurring</h3>
       ${recurs().length ? recurGroupedHtml(r => `<button class="row plan-li" data-recur="${r.id}"><div class="row-main"><div class="row-title">${esc(r.name)}${r.budget || r.kind === 'udhgive' ? ' <span class="pill">estimate</span>' : ''}</div>
         <div class="row-sub">${dupEmiOf(r) ? `<span class="st st-late">same as ${esc(dupEmiOf(r).name)} EMI — counted twice</span>` : ''}<span>${r.kind === 'udhgive' ? 'udhaar to ' + esc(r.who || '?') + ' from ' + esc(acctName(r.from)) + ' · estimate' : r.kind === 'udhback' ? 'udhaar back from ' + esc(r.who || '?') + ' into ' + esc(acctName(r.to)) + ' · ' + esc(rs(udhOwedBy(r.who))) + ' still owed' : r.kind === 'income' ? 'into ' + esc(acctName(r.to)) : r.kind === 'expense' ? 'from ' + esc(acctName(r.from)) : esc(acctName(r.from)) + ' → ' + esc(acctName(r.to))}</span>
@@ -4386,6 +4387,7 @@ function renderAccts() {
         <span class="amt ${r.kind === 'income' || r.kind === 'udhback' ? 'pos' : r.kind === 'expense' || r.kind === 'udhgive' ? 'neg' : ''}">${rs(recurAmt(r, cur < r.start ? r.start : cur))}</span></button>`, cur) : '<p class="hint" style="margin:0 4px 8px">Nothing yet. Add salary, rent, household spending, monthly transfers or the credit-card bill.</p>'}
       <button class="btn ghost small" id="acRecAdd">＋ Add recurring item</button>
       <p class="hint">SIPs and EMIs are set inside their mutual fund and loan accounts. "Estimate" items (like household spending) are replaced by what you actually spend in the Ledger.</p></div>`;
+  try { renderDash('acDash', true); } catch (e) { RLOG.error('accounts income', e); }   // v2.39: moved here from the Ledger's Spending screen
   if ($('acPend')) $('acPend').addEventListener('click', () => planMonthSheet(pend[0]));
   $('acSort').addEventListener('click', () => { const o = ['order', 'amount', 'az']; setPref('acctSort', o[(o.indexOf(sortMode) + 1) % 3]); renderAccts(); });
   if ($('acGuideHide')) $('acGuideHide').addEventListener('click', () => { lsSetFlag('r2_acctGuideHidden'); renderAccts(); });
@@ -5402,8 +5404,9 @@ function dashChart(pts) {
   });
   return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Income, spending and investment chart">${g}</svg>`;
 }
-function renderDash() {
-  const box = $('ledgerDash'); if (!box) return;
+function renderDash(boxId, compact) {
+  if (boxId) { Dash.box = boxId; Dash.compact = !!compact; }
+  const box = $(Dash.box || 'ledgerDash'); if (!box) return;   // v2.39: Accounts → Income & savings uses the compact form
   if (!['fy', 'upto'].includes(Dash.kind)) { Dash.kind = 'fy'; Dash.key = null; }
   const cur = isoMonth(new Date());
   const { plan: c, rows } = dashSeries(Dash.kind === 'upto' && /^\d{4}-\d{2}$/.test(Dash.key || '') ? Dash.key : null);
@@ -5460,11 +5463,12 @@ function renderDash() {
     pts = [...by.values()];
   }
   const keyOpts = Dash.kind === 'upto' ? `<label class="dash-upto">from ${monthShort(startYm)} to <input type="month" id="dashKey" value="${Dash.key}" min="${startYm}" max="${monthAdd(startYm, PLAN_MAX_MONTHS - 1)}" aria-label="Up to month"></label>` : Dash.kind === 'all' ? '' : `<select id="dashKey" aria-label="Period">${opts[Dash.kind].map(k => `<option value="${k}"${String(k) === String(Dash.key) ? ' selected' : ''}>${Dash.kind === 'month' ? monthLong(k) : yearLabel(k, Dash.kind)}</option>`).join('')}</select>`;
+  if (Dash.compact) { c1 = ''; cAcc = ''; }   // balances are already at the top of Accounts
   box.innerHTML = `<div class="dash">
-    <div class="btn-row" style="margin:0 0 8px"><button class="btn ghost small" id="dashReport">📄 Money report (PDF)</button></div>
+    ${Dash.compact ? '' : '<div class="btn-row" style="margin:0 0 8px"><button class="btn ghost small" id="dashReport">📄 Money report (PDF)</button></div>'}
     <div class="dash-per"><div class="seg" id="dashKind" style="margin:0;flex:1;min-width:230px">${[['fy', 'Financial year'], ['upto', 'Up to month']].map(([k, l]) => `<button data-k="${k}" class="${Dash.kind === k ? 'on' : ''}">${l}</button>`).join('')}</div>${keyOpts}</div>
-    <div class="dash-cards">${c1}${cAcc || c2}</div>
-    ${cAcc ? c2 : ''}
+    ${Dash.compact ? c2 : `<div class="dash-cards">${c1}${cAcc || c2}</div>
+    ${cAcc ? c2 : ''}`}
     ${cInc}
   </div>`;
   $$('#dashKind button').forEach(b => b.addEventListener('click', () => { Dash.kind = b.dataset.k; Dash.key = null; renderDash(); }));
@@ -9577,7 +9581,7 @@ function moneyRecents() {
 /* ==========================================================================
    MONEY — insights sheet: dashboard, net worth, budgets, subscriptions
    ======================================================================== */
-function openInsights() { renderInsights(); if (!Sheets.isOpen('shInsights')) Sheets.open('shInsights'); }
+function openInsights() { Dash.box = 'ledgerDash'; Dash.compact = false; renderInsights(); if (!Sheets.isOpen('shInsights')) Sheets.open('shInsights'); }
 function renderInsights() {
   if (!Fin.key) return;
   try { renderDash(); } catch (e) { RLOG.error('dashboard', e); }
@@ -9827,7 +9831,7 @@ function openWeekly() {
     const top = Object.entries(byC).sort((a, b) => b[1] - a[1]).slice(0, 3);
     const subs = detectSubs().length;
     money = `<div class="group-title">₹ Money · last 7 days</div><div class="wk-grid"><div><span class="wk-n">${rsShort(M.out)}</span><br>spent</div><div><span class="wk-n">${rsShort(M.inc)}</span><br>received</div>${M.inv ? `<div><span class="wk-n">${rsShort(M.inv)}</span><br>into investments</div>` : ''}</div>
-      ${top.length ? `<p class="hint" style="margin:-4px 4px 8px">Most on ${top.map(([c, a]) => `${esc(c)} ${rsShort(a)}`).join(' · ')}.</p>` : ''}${subs ? `<button class="linkbtn" id="wkSubs">${subs} payment${subs > 1 ? 's look' : ' looks'} like a subscription — review ›</button>` : ''}`;
+      ${top.length ? `<p class="hint" style="margin:-4px 4px 8px">Most on ${top.map(([c, a]) => `${esc(c)} ${rsShort(a)}`).join(' · ')}.</p>` : ''}${subs && false ? `<button class="linkbtn" id="wkSubs">${subs} payment${subs > 1 ? 's look' : ' looks'} like a subscription — review ›</button>` : ''}`;
   }
   const last = +(lsGet('r2_lastReview') || 0);
   $('wkBody').innerHTML = `<div class="td-h">Week of ${fmtDate(wk, true)} – ${fmtDate(t, true)}</div>
@@ -9888,6 +9892,7 @@ const WHATS_NEW = [
   { t: '<b>Fixed — monthly check-up</b>: each day-to-day estimate now shows how much of it was used, from its own account first. Before, every estimate showed the same total (e.g. “₹368 spent” three times).', priv: true },
   { t: '<b>Work out the month</b> treats a short account and an over account as one transfer only when money really moves between them (bank → cash, a card’s bill account → the card, or a regular or past transfer). Before, it could pair a card with an unrelated account.', priv: true },
   { t: '<b>Udhaar give (estimate)</b>: udhaar you really give that person now reduces the planned amount, rupee for rupee, from the month the plan item was made until 2 months after the planned month. Before, one entry near the month removed the whole estimate, and anything earlier was counted twice.', priv: true },
+  { t: '<b>Simpler Ledger</b>: the 📊 Spending button is gone. Its income table (expected, received, not received, still to come) and expected savings are now in Accounts → Income & savings. Balances were already in Accounts.', priv: true },
   { t: '<b>Monthly check-up on a computer</b>: back to one column you scroll down, as on the phone, in a panel beside the list (it was spread across most of the screen in two columns).', priv: true },
   { t: '<b>On a computer, Share saves the file</b>: sharing a document (and backups, Excel exports, the money report, a person’s ZIP) now saves the file to the computer — usually Downloads — instead of opening the Windows share window, which had no Save. “Share… (Mail, WhatsApp, nearby)” is still there under it. The iPhone is unchanged.' },
   { t: '<b>Documents</b>: Number / ID can have several lines (press Enter for a new line) — e.g. an account number and its IFSC. Lists show the lines side by side; the document shows them one under the other; each line is masked on its own.' },

@@ -192,7 +192,7 @@ function initFinFilter() {
     if (open) setTimeout(() => $('finQ').focus(), 50);
   });
   $('finClearF').addEventListener('click', () => { clearFinFilter(); renderLedgerList(); });
-  $('finInsBtn').addEventListener('click', openInsights);
+  if ($('finInsBtn')) $('finInsBtn').addEventListener('click', openInsights);   // v2.39: the Spending button is gone; its income table is in Accounts
 }
 function clearFinFilter() { $('finQ').value = ''; $('finCatF').value = ''; $('finKindF').value = ''; $('finAllM').checked = false; if ($('finFilterDot')) $('finFilterDot').classList.add('hidden'); }
 initFinFilter();

@@ -40,8 +40,9 @@ function dashChart(pts) {
   });
   return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Income, spending and investment chart">${g}</svg>`;
 }
-function renderDash() {
-  const box = $('ledgerDash'); if (!box) return;
+function renderDash(boxId, compact) {
+  if (boxId) { Dash.box = boxId; Dash.compact = !!compact; }
+  const box = $(Dash.box || 'ledgerDash'); if (!box) return;   // v2.39: Accounts → Income & savings uses the compact form
   if (!['fy', 'upto'].includes(Dash.kind)) { Dash.kind = 'fy'; Dash.key = null; }
   const cur = isoMonth(new Date());
   const { plan: c, rows } = dashSeries(Dash.kind === 'upto' && /^\d{4}-\d{2}$/.test(Dash.key || '') ? Dash.key : null);
@@ -98,11 +99,12 @@ function renderDash() {
     pts = [...by.values()];
   }
   const keyOpts = Dash.kind === 'upto' ? `<label class="dash-upto">from ${monthShort(startYm)} to <input type="month" id="dashKey" value="${Dash.key}" min="${startYm}" max="${monthAdd(startYm, PLAN_MAX_MONTHS - 1)}" aria-label="Up to month"></label>` : Dash.kind === 'all' ? '' : `<select id="dashKey" aria-label="Period">${opts[Dash.kind].map(k => `<option value="${k}"${String(k) === String(Dash.key) ? ' selected' : ''}>${Dash.kind === 'month' ? monthLong(k) : yearLabel(k, Dash.kind)}</option>`).join('')}</select>`;
+  if (Dash.compact) { c1 = ''; cAcc = ''; }   // balances are already at the top of Accounts
   box.innerHTML = `<div class="dash">
-    <div class="btn-row" style="margin:0 0 8px"><button class="btn ghost small" id="dashReport">📄 Money report (PDF)</button></div>
+    ${Dash.compact ? '' : '<div class="btn-row" style="margin:0 0 8px"><button class="btn ghost small" id="dashReport">📄 Money report (PDF)</button></div>'}
     <div class="dash-per"><div class="seg" id="dashKind" style="margin:0;flex:1;min-width:230px">${[['fy', 'Financial year'], ['upto', 'Up to month']].map(([k, l]) => `<button data-k="${k}" class="${Dash.kind === k ? 'on' : ''}">${l}</button>`).join('')}</div>${keyOpts}</div>
-    <div class="dash-cards">${c1}${cAcc || c2}</div>
-    ${cAcc ? c2 : ''}
+    ${Dash.compact ? c2 : `<div class="dash-cards">${c1}${cAcc || c2}</div>
+    ${cAcc ? c2 : ''}`}
     ${cInc}
   </div>`;
   $$('#dashKind button').forEach(b => b.addEventListener('click', () => { Dash.kind = b.dataset.k; Dash.key = null; renderDash(); }));
