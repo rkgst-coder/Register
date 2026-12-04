@@ -71,7 +71,7 @@ function runSearchBase() {
     const id = b.dataset.id, k = b.dataset.k; Sheets.close('shSearch', true);
     if (k === 'Task' || k === 'Step') { showTab('tasks'); previewTask(id); }
     else if (k === 'Note') { showTab('notes'); previewNote(id); }
-    else if (k === 'Private') { setPref('moneySeg', 'snotes'); showTab('money'); previewNote(id); }
+    else if (k === 'Private') { activeFolder = '__locked__'; showTab('notes'); previewNote(id); }   // v2.39
     else if (k === 'Date') { setPref('dateSeg', 'dates'); datePath = null; showTab('dates'); openDate(id); }
     else if (k === 'Bill') { setPref('dateSeg', 'bills'); showTab('dates'); openBill(id); }
     else if (k === 'Doc') { showTab('docs'); showDoc(id); }

@@ -384,6 +384,29 @@ async function fresh(browser) {
     T.ok('…without repeating the balances', !/Balances as on/i.test(R.txt) && !/Each account/i.test(R.txt));
     T.ok('no errors on the page (v2.39)', errs.length === 0, errs.join(' ; ').slice(0, 300));
     await ctx.close(); }
+
+  /* ---- 10. v2.39: private notes in Notes → 🔒 Locked (hidden while locked); one ＋ for money ---- */
+  { const { ctx, page, errs } = await fresh(browser);
+    await page.goto(BASE + '/index.html'); await page.waitForTimeout(2000);
+    const R = await page.evaluate(async () => { hideDecoy(); await setupFinance('test-code-1234');
+      put({ id: 'sn1', type: 'snote', title: 'Locker key', text: 'Behind the clock', color: NOTE_COLORS[0], pinned: false, folder: '', docRefs: [], imgs: [], deleted: false }, { render: false });
+      put({ id: 'n1', type: 'note', title: 'Shopping', text: 'milk', color: NOTE_COLORS[0], deleted: false }, { render: false });
+      setPref('moneySeg', 'snotes'); showTab('money'); renderMoney();
+      const o = { pnoteBtn: !!document.querySelector('#moneySeg [data-v="snotes"]'), ledgerShown: !$('paneLedger').classList.contains('hidden') };
+      activeFolder = '__all__'; showTab('notes'); renderNotes(); o.tile = !!document.querySelector('#notesArea [data-lockedf]');
+      document.querySelector('#notesArea [data-lockedf]').click(); o.inLocked = $('notesArea').innerText.includes('Locker key') && !$('notesArea').innerText.includes('Shopping');
+      Sheets.closeAll(); openAdd(); o.fabLocked = Sheets.isOpen('shNote') || Sheets.isOpen('shNoteView') || all('snote').length === 2; Sheets.closeAll();
+      lockFinance(true); renderNotes(); o.afterLock = { tile: !!document.querySelector('#notesArea [data-lockedf]'), text: $('notesArea').innerText.includes('Locker key'), folder: activeFolder };
+      return o; });
+    T.ok('Money has no PNote tab; an old PNote setting opens the Ledger', !R.pnoteBtn && R.ledgerShown, JSON.stringify(R));
+    T.ok('Notes shows a 🔒 Locked folder while unlocked, with the private notes only', R.tile && R.inLocked);
+    T.ok('＋ inside the Locked folder makes a locked note', R.fabLocked);
+    T.ok('after locking: no Locked folder and no private text anywhere in Notes', !R.afterLock.tile && !R.afterLock.text && R.afterLock.folder === '__all__', JSON.stringify(R.afterLock));
+    const F = await page.evaluate(async () => { await unlockFinance('test-code-1234'); put({ id: 'plan-cfg', type: 'plancfg', v: 3, startMonth: '2026-08', deleted: false }, { render: false });
+      showTab('money'); setPref('moneySeg', 'plan'); renderMoney(); Sheets.closeAll(); openAdd(); return { add: Sheets.isOpen('shAdd'), kind: addKind, checkup: Sheets.isOpen('shPlan') }; });
+    T.ok('＋ on the Plan screen opens the money form (not the check-up)', F.add && F.kind === 'money' && !F.checkup, JSON.stringify(F));
+    T.ok('no errors on the page (v2.39 notes)', errs.length === 0, errs.join(' ; ').slice(0, 300));
+    await ctx.close(); }
   await browser.close(); server.close();
   T.done();
 })().catch(T.crash);

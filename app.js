@@ -1777,18 +1777,27 @@ function noteCard(n, dups) {
     <div class="nf">${n.folder && activeFolder === '__all__' ? `<span class="pill">📁 ${esc(n.folder)}</span>` : ''}${(n.imgs || []).length ? `<span>🖼 ${n.imgs.length}</span>` : ''}${(n.docRefs || []).length ? `<span>📎 ${n.docRefs.length}</span>` : ''}${(() => { const all_ = (String(n.text || '').match(/^\s*[-*+] \[[ xX]\]/gm) || []).length, done = (String(n.text || '').match(/^\s*[-*+] \[[xX]\]/gm) || []).length; return all_ ? `<span class="${done === all_ ? 'pos' : ''}">☑ ${done}/${all_}</span>` : ''; })()}${dups.has(n.id) ? '<span class="pill neg">duplicate?</span>' : ''}<span>${timeAgo(n.updatedAt)}</span></div>
   </button>`;
 }
+const lockedOk = () => finUnlocked() && !window.GHOST;   // v2.39: private notes live in Notes, hidden until unlocked
 function renderNotes() {
-  const notes = all('note');
+  const notes = all('note'), sn = lockedOk() ? all('snote') : [];
+  if (activeFolder === '__locked__' && !lockedOk()) activeFolder = '__all__';
   $('noteSub').textContent = notes.length ? notes.length + '' : '';
   chipGroup($('noteSortChips'), [{ v: 'pinned', l: 'Pinned first' }, { v: 'recent', l: 'Recently edited' }, { v: 'created', l: 'Newest' }, { v: 'az', l: 'A–Z' }],
     prefs.noteSort, v => { setPref('noteSort', v); renderNotes(); });
   const dups = new Set(); dupGroups().forEach(g => g.forEach(n => dups.add(n.id)));
   const area = $('notesArea');
-  if (!notes.length) { area.innerHTML = '<div class="empty"><b>No notes yet</b>Tap + and choose Note — or paste something straight in.</div>'; return; }
+  if (!notes.length && !lockedOk()) { area.innerHTML = '<div class="empty"><b>No notes yet</b>Tap + and choose Note — or paste something straight in.</div>'; return; }
   let html = '';
-  if (activeFolder === '__all__') {
+  if (activeFolder === '__locked__') {
+    const list = sn.sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || b.updatedAt - a.updatedAt);
+    html += `<div class="back-row"><button class="chip" id="folderBack">‹ All notes</button><b style="font-size:16px">🔒 Locked notes</b><span class="muted">${list.length}</span></div>
+      <button class="btn ghost small" id="snNew2" style="margin:0 0 12px">＋ New locked note</button>
+      <p class="hint" style="margin:-4px 4px 10px">Encrypted with your private code. This folder only shows while the code is entered.</p>`;
+    html += list.length ? `<div class="notes-grid">${list.map(n => noteCard(n, new Set())).join('')}</div>` : '<div class="empty">No locked notes yet.</div>';
+  } else if (activeFolder === '__all__') {
     const fs = folderList();
-    if (fs.length) html += `<div class="folders">${fs.map(f => { const inside = notes.filter(n => noteFolder(n) === f);
+    const lk = lockedOk() ? `<button class="folder" data-lockedf="1"><b>🔒 Locked</b><span>${sn.length} note${sn.length === 1 ? '' : 's'}${sn.length ? ' · ' + timeAgo(Math.max(...sn.map(n => n.updatedAt))) : ''}</span></button>` : '';
+    if (fs.length || lk) html += `<div class="folders">${lk}${fs.map(f => { const inside = notes.filter(n => noteFolder(n) === f);
       return `<button class="folder" data-folder="${esc(f)}"><b>📁 ${esc(f)}</b><span>${inside.length} note${inside.length > 1 ? 's' : ''} · ${timeAgo(Math.max(...inside.map(n => n.updatedAt)))}</span></button>`; }).join('')}</div>`;
     const loose = sortNotes(notes.filter(n => !noteFolder(n)), prefs.noteSort);
     html += loose.length ? `<div class="notes-grid">${loose.map(n => noteCard(n, dups)).join('')}</div>` : '';
@@ -1800,6 +1809,8 @@ function renderNotes() {
   area.innerHTML = html;
   $$('[data-folder]', area).forEach(b => { if (!window.GHOST) bindHold(b, 'nfold', b.dataset.folder); b.addEventListener('click', () => { if (folderSkip(b)) return; activeFolder = b.dataset.folder; renderNotes(); $('main').scrollTop = 0; }); });
   const back = $('folderBack'); if (back) back.addEventListener('click', () => { activeFolder = '__all__'; renderNotes(); });
+  const lf = area.querySelector('[data-lockedf]'); if (lf) lf.addEventListener('click', () => { activeFolder = '__locked__'; renderNotes(); $('main').scrollTop = 0; });
+  if ($('snNew2')) $('snNew2').addEventListener('click', newSecretNote);
   $$('[data-note]', area).forEach(b => { bindHold(b, 'note', b.dataset.note); onTap(b, () => prefs.noteEdit ? openNoteEditor(b.dataset.note) : previewNote(b.dataset.note)); });
   selPaint();
 }
@@ -3146,7 +3157,7 @@ function refreshPeopleList() {
 
 function renderMoney() {
   if (!finUnlocked()) { showTab('tasks'); return; }
-  const seg = prefs.moneySeg === 'budget' ? 'ledger' : prefs.moneySeg;
+  const seg = ['budget', 'snotes'].includes(prefs.moneySeg) ? 'ledger' : prefs.moneySeg;   // v2.39: PNote is in Notes now
   $$('#moneySeg button').forEach(b => b.classList.toggle('on', b.dataset.v === seg));
   $('paneLedger').classList.toggle('hidden', seg !== 'ledger');
   $('paneUdhaar').classList.toggle('hidden', seg !== 'udhaar');
@@ -3164,7 +3175,7 @@ function renderMoney() {
   } else lock.classList.add('hidden');
   refreshPeopleList();
   if (seg === 'ledger') renderLedger(); else if (seg === 'udhaar') renderUdhaar();
-  else if (seg === 'plan') renderPlan(); else if (seg === 'accts') renderAccts(); else if (seg === 'snotes') renderSnotes(); else renderLedger();
+  else if (seg === 'plan') renderPlan(); else if (seg === 'accts') renderAccts(); else renderLedger();   // v2.39: PNote moved to Notes → 🔒 Locked
   if (Sheets.isOpen('shInsights')) renderInsights();
   if (Sheets.isOpen('shStmt')) { try { renderStatement(); } catch (e) { RLOG.error('statement', e); } }
 }
@@ -7483,10 +7494,8 @@ const guessFinCat = d => {
 };
 
 function openAdd(kind) {
-  if (!kind && currentTab === 'money' && finUnlocked()) {
-    if (prefs.moneySeg === 'snotes') { newSecretNote(); return; }
-    if (prefs.moneySeg === 'plan' && planCfg()) { const c = planCfg(), cur = isoMonth(new Date()); planMonthSheet(cur < c.startMonth ? c.startMonth : cur); return; }
-  }
+  if (!kind && currentTab === 'notes' && activeFolder === '__locked__' && lockedOk()) { newSecretNote(); return; }   // v2.39
+  // v2.39: on every Money screen (Plan too) ＋ opens the same money form — Spent / Received / Udhaar / Transfer
   if (!kind) {
     const tab = currentTab;
     kind = tab === 'notes' ? 'note' : tab === 'dates' ? 'date' : tab === 'docs' ? 'doc' : tab === 'money' ? 'money' : 'task';
@@ -7786,7 +7795,7 @@ function runSearchBase() {
     const id = b.dataset.id, k = b.dataset.k; Sheets.close('shSearch', true);
     if (k === 'Task' || k === 'Step') { showTab('tasks'); previewTask(id); }
     else if (k === 'Note') { showTab('notes'); previewNote(id); }
-    else if (k === 'Private') { setPref('moneySeg', 'snotes'); showTab('money'); previewNote(id); }
+    else if (k === 'Private') { activeFolder = '__locked__'; showTab('notes'); previewNote(id); }   // v2.39
     else if (k === 'Date') { setPref('dateSeg', 'dates'); datePath = null; showTab('dates'); openDate(id); }
     else if (k === 'Bill') { setPref('dateSeg', 'bills'); showTab('dates'); openBill(id); }
     else if (k === 'Doc') { showTab('docs'); showDoc(id); }
@@ -9892,6 +9901,8 @@ const WHATS_NEW = [
   { t: '<b>Fixed — monthly check-up</b>: each day-to-day estimate now shows how much of it was used, from its own account first. Before, every estimate showed the same total (e.g. “₹368 spent” three times).', priv: true },
   { t: '<b>Work out the month</b> treats a short account and an over account as one transfer only when money really moves between them (bank → cash, a card’s bill account → the card, or a regular or past transfer). Before, it could pair a card with an unrelated account.', priv: true },
   { t: '<b>Udhaar give (estimate)</b>: udhaar you really give that person now reduces the planned amount, rupee for rupee, from the month the plan item was made until 2 months after the planned month. Before, one entry near the month removed the whole estimate, and anything earlier was counted twice.', priv: true },
+  { t: '<b>Private notes are in Notes</b>: PNote has left Money. Your private notes are now in Notes → 🔒 Locked, which only appears while your private code is entered. They are the same notes, still encrypted.', priv: true },
+  { t: '<b>One ＋ for money</b>: on every Money screen, Plan included, ＋ opens the same form — Spent, Received, Udhaar, Paid by someone, Transfer. The monthly check-up stays on its own button.', priv: true },
   { t: '<b>Simpler Ledger</b>: the 📊 Spending button is gone. Its income table (expected, received, not received, still to come) and expected savings are now in Accounts → Income & savings. Balances were already in Accounts.', priv: true },
   { t: '<b>Monthly check-up on a computer</b>: back to one column you scroll down, as on the phone, in a panel beside the list (it was spread across most of the screen in two columns).', priv: true },
   { t: '<b>On a computer, Share saves the file</b>: sharing a document (and backups, Excel exports, the money report, a person’s ZIP) now saves the file to the computer — usually Downloads — instead of opening the Windows share window, which had no Save. “Share… (Mail, WhatsApp, nearby)” is still there under it. The iPhone is unchanged.' },
@@ -10713,7 +10724,7 @@ function renderVaultCard() {
 function openCards(editId) {
   if (window.GHOST) { ghostCrash(true); return; }
   if (!finUnlocked()) { toast('Card & account details are now in Money → PNote → “Cards & accounts”. Open Money first.'); return; }
-  { vaultToNote(); const n = all('snote').find(x => x.fromVault); if (n) { setPref('moneySeg', 'snotes'); showTab('money'); previewNote(n.id); return; } }   // v2.27
+  { vaultToNote(); const n = all('snote').find(x => x.fromVault); if (n) { activeFolder = '__locked__'; showTab('notes'); previewNote(n.id); return; } }   // v2.27
   vtShown = new Set();
   if (editId !== undefined) vaultEditor(editId); else vaultList();
   if (!Sheets.isOpen('shCards')) Sheets.open('shCards');

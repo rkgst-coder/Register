@@ -19,7 +19,7 @@ function refreshPeopleList() {
 
 function renderMoney() {
   if (!finUnlocked()) { showTab('tasks'); return; }
-  const seg = prefs.moneySeg === 'budget' ? 'ledger' : prefs.moneySeg;
+  const seg = ['budget', 'snotes'].includes(prefs.moneySeg) ? 'ledger' : prefs.moneySeg;   // v2.39: PNote is in Notes now
   $$('#moneySeg button').forEach(b => b.classList.toggle('on', b.dataset.v === seg));
   $('paneLedger').classList.toggle('hidden', seg !== 'ledger');
   $('paneUdhaar').classList.toggle('hidden', seg !== 'udhaar');
@@ -37,7 +37,7 @@ function renderMoney() {
   } else lock.classList.add('hidden');
   refreshPeopleList();
   if (seg === 'ledger') renderLedger(); else if (seg === 'udhaar') renderUdhaar();
-  else if (seg === 'plan') renderPlan(); else if (seg === 'accts') renderAccts(); else if (seg === 'snotes') renderSnotes(); else renderLedger();
+  else if (seg === 'plan') renderPlan(); else if (seg === 'accts') renderAccts(); else renderLedger();   // v2.39: PNote moved to Notes → 🔒 Locked
   if (Sheets.isOpen('shInsights')) renderInsights();
   if (Sheets.isOpen('shStmt')) { try { renderStatement(); } catch (e) { RLOG.error('statement', e); } }
 }
