@@ -23,10 +23,8 @@ const guessFinCat = d => {
 };
 
 function openAdd(kind) {
-  if (!kind && currentTab === 'money' && finUnlocked()) {
-    if (prefs.moneySeg === 'snotes') { newSecretNote(); return; }
-    if (prefs.moneySeg === 'plan' && planCfg()) { const c = planCfg(), cur = isoMonth(new Date()); planMonthSheet(cur < c.startMonth ? c.startMonth : cur); return; }
-  }
+  if (!kind && currentTab === 'notes' && activeFolder === '__locked__' && lockedOk()) { newSecretNote(); return; }   // v2.39
+  // v2.39: on every Money screen (Plan too) ＋ opens the same money form — Spent / Received / Udhaar / Transfer
   if (!kind) {
     const tab = currentTab;
     kind = tab === 'notes' ? 'note' : tab === 'dates' ? 'date' : tab === 'docs' ? 'doc' : tab === 'money' ? 'money' : 'task';

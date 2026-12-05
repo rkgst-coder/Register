@@ -335,7 +335,7 @@ function planCompute(c, toMonth, mode, log) {          // v2.25: log (optional) 
       if (log) (log.udh[ym] = log.udh[ym] || []).push({ who: r.who.trim(), label: `Given to ${r.who.trim()} (estimate${got ? ', ' + fmtMoney(got) + ' already given' : ''})`, amt, src: 'est' });
     });
     const closedPast = ym < cur && !!(pmGet(ym) || {}).closed;               // v2.37: a checked month — what you did not tick did not happen
-    items.forEach(it => { if (!it.interest) return; if (it.rate && !it.changed && !it.done) it.a = Math.round(Math.max(0, bal0[it.to] || 0) * it.rate / 1200 * (it.every || 1)); intEst[it.to] = it.a; });
+    items.forEach(it => { if (!it.interest) return; if (it.rate && !it.changed && !it.done) it.a = Math.round(Math.max(0, bal0[it.to] || 0) * it.rate / 1200 * (it.every || 1) * 100) / 100;   /* v2.39: to the paisa, so ×10 / ÷100 scale exactly */ intEst[it.to] = it.a; });
     if (!actual) items.forEach(it => {
       if (it.done) return;
       if (!it.budget && closedPast) return;

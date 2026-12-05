@@ -103,18 +103,27 @@ function noteCard(n, dups) {
     <div class="nf">${n.folder && activeFolder === '__all__' ? `<span class="pill">📁 ${esc(n.folder)}</span>` : ''}${(n.imgs || []).length ? `<span>🖼 ${n.imgs.length}</span>` : ''}${(n.docRefs || []).length ? `<span>📎 ${n.docRefs.length}</span>` : ''}${(() => { const all_ = (String(n.text || '').match(/^\s*[-*+] \[[ xX]\]/gm) || []).length, done = (String(n.text || '').match(/^\s*[-*+] \[[xX]\]/gm) || []).length; return all_ ? `<span class="${done === all_ ? 'pos' : ''}">☑ ${done}/${all_}</span>` : ''; })()}${dups.has(n.id) ? '<span class="pill neg">duplicate?</span>' : ''}<span>${timeAgo(n.updatedAt)}</span></div>
   </button>`;
 }
+const lockedOk = () => finUnlocked() && !window.GHOST;   // v2.39: private notes live in Notes, hidden until unlocked
 function renderNotes() {
-  const notes = all('note');
+  const notes = all('note'), sn = lockedOk() ? all('snote') : [];
+  if (activeFolder === '__locked__' && !lockedOk()) activeFolder = '__all__';
   $('noteSub').textContent = notes.length ? notes.length + '' : '';
   chipGroup($('noteSortChips'), [{ v: 'pinned', l: 'Pinned first' }, { v: 'recent', l: 'Recently edited' }, { v: 'created', l: 'Newest' }, { v: 'az', l: 'A–Z' }],
     prefs.noteSort, v => { setPref('noteSort', v); renderNotes(); });
   const dups = new Set(); dupGroups().forEach(g => g.forEach(n => dups.add(n.id)));
   const area = $('notesArea');
-  if (!notes.length) { area.innerHTML = '<div class="empty"><b>No notes yet</b>Tap + and choose Note — or paste something straight in.</div>'; return; }
+  if (!notes.length && !lockedOk()) { area.innerHTML = '<div class="empty"><b>No notes yet</b>Tap + and choose Note — or paste something straight in.</div>'; return; }
   let html = '';
-  if (activeFolder === '__all__') {
+  if (activeFolder === '__locked__') {
+    const list = sn.sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || b.updatedAt - a.updatedAt);
+    html += `<div class="back-row"><button class="chip" id="folderBack">‹ All notes</button><b style="font-size:16px">🔒 Locked notes</b><span class="muted">${list.length}</span></div>
+      <button class="btn ghost small" id="snNew2" style="margin:0 0 12px">＋ New locked note</button>
+      <p class="hint" style="margin:-4px 4px 10px">Encrypted with your private code. This folder only shows while the code is entered.</p>`;
+    html += list.length ? `<div class="notes-grid">${list.map(n => noteCard(n, new Set())).join('')}</div>` : '<div class="empty">No locked notes yet.</div>';
+  } else if (activeFolder === '__all__') {
     const fs = folderList();
-    if (fs.length) html += `<div class="folders">${fs.map(f => { const inside = notes.filter(n => noteFolder(n) === f);
+    const lk = lockedOk() ? `<button class="folder" data-lockedf="1"><b>🔒 Locked</b><span>${sn.length} note${sn.length === 1 ? '' : 's'}${sn.length ? ' · ' + timeAgo(Math.max(...sn.map(n => n.updatedAt))) : ''}</span></button>` : '';
+    if (fs.length || lk) html += `<div class="folders">${lk}${fs.map(f => { const inside = notes.filter(n => noteFolder(n) === f);
       return `<button class="folder" data-folder="${esc(f)}"><b>📁 ${esc(f)}</b><span>${inside.length} note${inside.length > 1 ? 's' : ''} · ${timeAgo(Math.max(...inside.map(n => n.updatedAt)))}</span></button>`; }).join('')}</div>`;
     const loose = sortNotes(notes.filter(n => !noteFolder(n)), prefs.noteSort);
     html += loose.length ? `<div class="notes-grid">${loose.map(n => noteCard(n, dups)).join('')}</div>` : '';
@@ -126,6 +135,8 @@ function renderNotes() {
   area.innerHTML = html;
   $$('[data-folder]', area).forEach(b => { if (!window.GHOST) bindHold(b, 'nfold', b.dataset.folder); b.addEventListener('click', () => { if (folderSkip(b)) return; activeFolder = b.dataset.folder; renderNotes(); $('main').scrollTop = 0; }); });
   const back = $('folderBack'); if (back) back.addEventListener('click', () => { activeFolder = '__all__'; renderNotes(); });
+  const lf = area.querySelector('[data-lockedf]'); if (lf) lf.addEventListener('click', () => { activeFolder = '__locked__'; renderNotes(); $('main').scrollTop = 0; });
+  if ($('snNew2')) $('snNew2').addEventListener('click', newSecretNote);
   $$('[data-note]', area).forEach(b => { bindHold(b, 'note', b.dataset.note); onTap(b, () => prefs.noteEdit ? openNoteEditor(b.dataset.note) : previewNote(b.dataset.note)); });
   selPaint();
 }

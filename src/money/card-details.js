@@ -29,7 +29,7 @@ function renderVaultCard() {
 function openCards(editId) {
   if (window.GHOST) { ghostCrash(true); return; }
   if (!finUnlocked()) { toast('Card & account details are now in Money → PNote → “Cards & accounts”. Open Money first.'); return; }
-  { vaultToNote(); const n = all('snote').find(x => x.fromVault); if (n) { setPref('moneySeg', 'snotes'); showTab('money'); previewNote(n.id); return; } }   // v2.27
+  { vaultToNote(); const n = all('snote').find(x => x.fromVault); if (n) { activeFolder = '__locked__'; showTab('notes'); previewNote(n.id); return; } }   // v2.27
   vtShown = new Set();
   if (editId !== undefined) vaultEditor(editId); else vaultList();
   if (!Sheets.isOpen('shCards')) Sheets.open('shCards');

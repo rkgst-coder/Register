@@ -1,7 +1,7 @@
 /* ==========================================================================
    MONEY — insights sheet: dashboard, net worth, budgets, subscriptions
    ======================================================================== */
-function openInsights() { renderInsights(); if (!Sheets.isOpen('shInsights')) Sheets.open('shInsights'); }
+function openInsights() { Dash.box = 'ledgerDash'; Dash.compact = false; renderInsights(); if (!Sheets.isOpen('shInsights')) Sheets.open('shInsights'); }
 function renderInsights() {
   if (!Fin.key) return;
   try { renderDash(); } catch (e) { RLOG.error('dashboard', e); }

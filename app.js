@@ -5,7 +5,7 @@
    Settings → Diagnostics → Download log as register-log-YYYY-MM-DD.txt.
    ======================================================================== */
 'use strict';
-const APP_VERSION = '2.38.3';
+const APP_VERSION = '2.39.0';
 /* index.html names the app.js it was built with; a mismatch means one of the two files was not updated */
 const PAGE_VERSION = (document.querySelector('meta[name="app-version"]') || {}).content || '';
 const LOG_KEY = 'r2_log';
@@ -1777,18 +1777,27 @@ function noteCard(n, dups) {
     <div class="nf">${n.folder && activeFolder === '__all__' ? `<span class="pill">📁 ${esc(n.folder)}</span>` : ''}${(n.imgs || []).length ? `<span>🖼 ${n.imgs.length}</span>` : ''}${(n.docRefs || []).length ? `<span>📎 ${n.docRefs.length}</span>` : ''}${(() => { const all_ = (String(n.text || '').match(/^\s*[-*+] \[[ xX]\]/gm) || []).length, done = (String(n.text || '').match(/^\s*[-*+] \[[xX]\]/gm) || []).length; return all_ ? `<span class="${done === all_ ? 'pos' : ''}">☑ ${done}/${all_}</span>` : ''; })()}${dups.has(n.id) ? '<span class="pill neg">duplicate?</span>' : ''}<span>${timeAgo(n.updatedAt)}</span></div>
   </button>`;
 }
+const lockedOk = () => finUnlocked() && !window.GHOST;   // v2.39: private notes live in Notes, hidden until unlocked
 function renderNotes() {
-  const notes = all('note');
+  const notes = all('note'), sn = lockedOk() ? all('snote') : [];
+  if (activeFolder === '__locked__' && !lockedOk()) activeFolder = '__all__';
   $('noteSub').textContent = notes.length ? notes.length + '' : '';
   chipGroup($('noteSortChips'), [{ v: 'pinned', l: 'Pinned first' }, { v: 'recent', l: 'Recently edited' }, { v: 'created', l: 'Newest' }, { v: 'az', l: 'A–Z' }],
     prefs.noteSort, v => { setPref('noteSort', v); renderNotes(); });
   const dups = new Set(); dupGroups().forEach(g => g.forEach(n => dups.add(n.id)));
   const area = $('notesArea');
-  if (!notes.length) { area.innerHTML = '<div class="empty"><b>No notes yet</b>Tap + and choose Note — or paste something straight in.</div>'; return; }
+  if (!notes.length && !lockedOk()) { area.innerHTML = '<div class="empty"><b>No notes yet</b>Tap + and choose Note — or paste something straight in.</div>'; return; }
   let html = '';
-  if (activeFolder === '__all__') {
+  if (activeFolder === '__locked__') {
+    const list = sn.sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || b.updatedAt - a.updatedAt);
+    html += `<div class="back-row"><button class="chip" id="folderBack">‹ All notes</button><b style="font-size:16px">🔒 Locked notes</b><span class="muted">${list.length}</span></div>
+      <button class="btn ghost small" id="snNew2" style="margin:0 0 12px">＋ New locked note</button>
+      <p class="hint" style="margin:-4px 4px 10px">Encrypted with your private code. This folder only shows while the code is entered.</p>`;
+    html += list.length ? `<div class="notes-grid">${list.map(n => noteCard(n, new Set())).join('')}</div>` : '<div class="empty">No locked notes yet.</div>';
+  } else if (activeFolder === '__all__') {
     const fs = folderList();
-    if (fs.length) html += `<div class="folders">${fs.map(f => { const inside = notes.filter(n => noteFolder(n) === f);
+    const lk = lockedOk() ? `<button class="folder" data-lockedf="1"><b>🔒 Locked</b><span>${sn.length} note${sn.length === 1 ? '' : 's'}${sn.length ? ' · ' + timeAgo(Math.max(...sn.map(n => n.updatedAt))) : ''}</span></button>` : '';
+    if (fs.length || lk) html += `<div class="folders">${lk}${fs.map(f => { const inside = notes.filter(n => noteFolder(n) === f);
       return `<button class="folder" data-folder="${esc(f)}"><b>📁 ${esc(f)}</b><span>${inside.length} note${inside.length > 1 ? 's' : ''} · ${timeAgo(Math.max(...inside.map(n => n.updatedAt)))}</span></button>`; }).join('')}</div>`;
     const loose = sortNotes(notes.filter(n => !noteFolder(n)), prefs.noteSort);
     html += loose.length ? `<div class="notes-grid">${loose.map(n => noteCard(n, dups)).join('')}</div>` : '';
@@ -1800,6 +1809,8 @@ function renderNotes() {
   area.innerHTML = html;
   $$('[data-folder]', area).forEach(b => { if (!window.GHOST) bindHold(b, 'nfold', b.dataset.folder); b.addEventListener('click', () => { if (folderSkip(b)) return; activeFolder = b.dataset.folder; renderNotes(); $('main').scrollTop = 0; }); });
   const back = $('folderBack'); if (back) back.addEventListener('click', () => { activeFolder = '__all__'; renderNotes(); });
+  const lf = area.querySelector('[data-lockedf]'); if (lf) lf.addEventListener('click', () => { activeFolder = '__locked__'; renderNotes(); $('main').scrollTop = 0; });
+  if ($('snNew2')) $('snNew2').addEventListener('click', newSecretNote);
   $$('[data-note]', area).forEach(b => { bindHold(b, 'note', b.dataset.note); onTap(b, () => prefs.noteEdit ? openNoteEditor(b.dataset.note) : previewNote(b.dataset.note)); });
   selPaint();
 }
@@ -3146,7 +3157,7 @@ function refreshPeopleList() {
 
 function renderMoney() {
   if (!finUnlocked()) { showTab('tasks'); return; }
-  const seg = prefs.moneySeg === 'budget' ? 'ledger' : prefs.moneySeg;
+  const seg = ['budget', 'snotes'].includes(prefs.moneySeg) ? 'ledger' : prefs.moneySeg;   // v2.39: PNote is in Notes now
   $$('#moneySeg button').forEach(b => b.classList.toggle('on', b.dataset.v === seg));
   $('paneLedger').classList.toggle('hidden', seg !== 'ledger');
   $('paneUdhaar').classList.toggle('hidden', seg !== 'udhaar');
@@ -3164,7 +3175,7 @@ function renderMoney() {
   } else lock.classList.add('hidden');
   refreshPeopleList();
   if (seg === 'ledger') renderLedger(); else if (seg === 'udhaar') renderUdhaar();
-  else if (seg === 'plan') renderPlan(); else if (seg === 'accts') renderAccts(); else if (seg === 'snotes') renderSnotes(); else renderLedger();
+  else if (seg === 'plan') renderPlan(); else if (seg === 'accts') renderAccts(); else renderLedger();   // v2.39: PNote moved to Notes → 🔒 Locked
   if (Sheets.isOpen('shInsights')) renderInsights();
   if (Sheets.isOpen('shStmt')) { try { renderStatement(); } catch (e) { RLOG.error('statement', e); } }
 }
@@ -3319,7 +3330,7 @@ function initFinFilter() {
     if (open) setTimeout(() => $('finQ').focus(), 50);
   });
   $('finClearF').addEventListener('click', () => { clearFinFilter(); renderLedgerList(); });
-  $('finInsBtn').addEventListener('click', openInsights);
+  if ($('finInsBtn')) $('finInsBtn').addEventListener('click', openInsights);   // v2.39: the Spending button is gone; its income table is in Accounts
 }
 function clearFinFilter() { $('finQ').value = ''; $('finCatF').value = ''; $('finKindF').value = ''; $('finAllM').checked = false; if ($('finFilterDot')) $('finFilterDot').classList.add('hidden'); }
 initFinFilter();
@@ -4046,7 +4057,7 @@ function planCompute(c, toMonth, mode, log) {          // v2.25: log (optional) 
       if (log) (log.udh[ym] = log.udh[ym] || []).push({ who: r.who.trim(), label: `Given to ${r.who.trim()} (estimate${got ? ', ' + fmtMoney(got) + ' already given' : ''})`, amt, src: 'est' });
     });
     const closedPast = ym < cur && !!(pmGet(ym) || {}).closed;               // v2.37: a checked month — what you did not tick did not happen
-    items.forEach(it => { if (!it.interest) return; if (it.rate && !it.changed && !it.done) it.a = Math.round(Math.max(0, bal0[it.to] || 0) * it.rate / 1200 * (it.every || 1)); intEst[it.to] = it.a; });
+    items.forEach(it => { if (!it.interest) return; if (it.rate && !it.changed && !it.done) it.a = Math.round(Math.max(0, bal0[it.to] || 0) * it.rate / 1200 * (it.every || 1) * 100) / 100;   /* v2.39: to the paisa, so ×10 / ÷100 scale exactly */ intEst[it.to] = it.a; });
     if (!actual) items.forEach(it => {
       if (it.done) return;
       if (!it.budget && closedPast) return;
@@ -4374,11 +4385,12 @@ function renderAccts() {
       <div class="plan-big ${handNow < 0 ? 'neg' : ''}" style="font-size:1.5rem">${rsShort(handNow)}</div>
       <div class="plan-split"><span>Bank & cash <b>${rsShort(liqNow)}</b></span>${cardNow ? `<span>Card dues <b>−${rsShort(cardNow)}</b></span>` : ''}${loanNow ? `<span>Loan balance (separate) <b>${rsShort(loanNow)}</b></span>` : ''}</div>
 </div>
-    <div class="btn-row" style="flex-wrap:wrap;margin:0 0 12px"><button class="btn ghost small" id="acOpen">Opening balances</button><button class="btn ghost small" id="acClose">Monthly check-up</button><button class="btn ghost small" id="acXlsx">Export Excel</button></div>
+    <div class="btn-row" style="flex-wrap:wrap;margin:0 0 12px"><button class="btn ghost small" id="acOpen">Opening balances</button><button class="btn ghost small" id="acClose">Monthly check-up</button><button class="btn ghost small" id="acXlsx">Export Excel</button><button class="btn ghost small" id="acScale">× Multiply amounts</button></div>
     <div class="acct-sortbar"><span class="hint" style="margin:0">Sort</span><button class="chip" id="acSort" aria-label="Change sort order">${sortLbl[sortMode]}</button></div>
     ${groups.map(([t, f]) => { const l = sorted(accts().filter(f)); return l.length ? `<div class="plan-sec" style="margin-top:10px"><h3 class="plan-h">${t}</h3><div class="group">${l.map(row).join('')}</div></div>` : ''; }).join('')}
     <button class="btn ghost small" id="acAdd">＋ Add account</button>
     ${archived.length ? `<details class="fold"><summary>Archived accounts (${archived.length})</summary><div class="group">${archived.map(row).join('')}</div></details>` : ''}
+    <div class="plan-sec"><h3 class="plan-h">Income &amp; savings</h3><div id="acDash"></div></div>
     <div class="plan-sec"><h3 class="plan-h">Recurring</h3>
       ${recurs().length ? recurGroupedHtml(r => `<button class="row plan-li" data-recur="${r.id}"><div class="row-main"><div class="row-title">${esc(r.name)}${r.budget || r.kind === 'udhgive' ? ' <span class="pill">estimate</span>' : ''}</div>
         <div class="row-sub">${dupEmiOf(r) ? `<span class="st st-late">same as ${esc(dupEmiOf(r).name)} EMI — counted twice</span>` : ''}<span>${r.kind === 'udhgive' ? 'udhaar to ' + esc(r.who || '?') + ' from ' + esc(acctName(r.from)) + ' · estimate' : r.kind === 'udhback' ? 'udhaar back from ' + esc(r.who || '?') + ' into ' + esc(acctName(r.to)) + ' · ' + esc(rs(udhOwedBy(r.who))) + ' still owed' : r.kind === 'income' ? 'into ' + esc(acctName(r.to)) : r.kind === 'expense' ? 'from ' + esc(acctName(r.from)) : esc(acctName(r.from)) + ' → ' + esc(acctName(r.to))}</span>
@@ -4386,12 +4398,14 @@ function renderAccts() {
         <span class="amt ${r.kind === 'income' || r.kind === 'udhback' ? 'pos' : r.kind === 'expense' || r.kind === 'udhgive' ? 'neg' : ''}">${rs(recurAmt(r, cur < r.start ? r.start : cur))}</span></button>`, cur) : '<p class="hint" style="margin:0 4px 8px">Nothing yet. Add salary, rent, household spending, monthly transfers or the credit-card bill.</p>'}
       <button class="btn ghost small" id="acRecAdd">＋ Add recurring item</button>
       <p class="hint">SIPs and EMIs are set inside their mutual fund and loan accounts. "Estimate" items (like household spending) are replaced by what you actually spend in the Ledger.</p></div>`;
+  try { renderDash('acDash', true); } catch (e) { RLOG.error('accounts income', e); }   // v2.39: moved here from the Ledger's Spending screen
   if ($('acPend')) $('acPend').addEventListener('click', () => planMonthSheet(pend[0]));
   $('acSort').addEventListener('click', () => { const o = ['order', 'amount', 'az']; setPref('acctSort', o[(o.indexOf(sortMode) + 1) % 3]); renderAccts(); });
   if ($('acGuideHide')) $('acGuideHide').addEventListener('click', () => { lsSetFlag('r2_acctGuideHidden'); renderAccts(); });
   $('acOpen').addEventListener('click', openingSheet);
   $('acClose').addEventListener('click', () => planMonthSheet(pend[0] || (monthAdd(cur, -1) < c.startMonth ? c.startMonth : monthAdd(cur, -1))));
   $('acXlsx').addEventListener('click', exportXlsx);
+  if ($('acScale')) $('acScale').addEventListener('click', scaleSheet);   // v2.39
   $('acAdd').addEventListener('click', () => acctSheet(null));
   $('acRecAdd').addEventListener('click', () => recurSheet(null));
   $$('[data-stmneg]', body).forEach(t => t.addEventListener('click', ev => { ev.stopPropagation(); const [id, ym] = t.dataset.stmneg.split('|'); openStatement(id, { focus: ym, to: ym > (Stmt.to || '') ? planHorizon(c) : null }); }));   // v2.25: why it goes below ₹0
@@ -5402,8 +5416,9 @@ function dashChart(pts) {
   });
   return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Income, spending and investment chart">${g}</svg>`;
 }
-function renderDash() {
-  const box = $('ledgerDash'); if (!box) return;
+function renderDash(boxId, compact) {
+  if (boxId) { Dash.box = boxId; Dash.compact = !!compact; }
+  const box = $(Dash.box || 'ledgerDash'); if (!box) return;   // v2.39: Accounts → Income & savings uses the compact form
   if (!['fy', 'upto'].includes(Dash.kind)) { Dash.kind = 'fy'; Dash.key = null; }
   const cur = isoMonth(new Date());
   const { plan: c, rows } = dashSeries(Dash.kind === 'upto' && /^\d{4}-\d{2}$/.test(Dash.key || '') ? Dash.key : null);
@@ -5460,11 +5475,12 @@ function renderDash() {
     pts = [...by.values()];
   }
   const keyOpts = Dash.kind === 'upto' ? `<label class="dash-upto">from ${monthShort(startYm)} to <input type="month" id="dashKey" value="${Dash.key}" min="${startYm}" max="${monthAdd(startYm, PLAN_MAX_MONTHS - 1)}" aria-label="Up to month"></label>` : Dash.kind === 'all' ? '' : `<select id="dashKey" aria-label="Period">${opts[Dash.kind].map(k => `<option value="${k}"${String(k) === String(Dash.key) ? ' selected' : ''}>${Dash.kind === 'month' ? monthLong(k) : yearLabel(k, Dash.kind)}</option>`).join('')}</select>`;
+  if (Dash.compact) { c1 = ''; cAcc = ''; }   // balances are already at the top of Accounts
   box.innerHTML = `<div class="dash">
-    <div class="btn-row" style="margin:0 0 8px"><button class="btn ghost small" id="dashReport">📄 Money report (PDF)</button></div>
+    ${Dash.compact ? '' : '<div class="btn-row" style="margin:0 0 8px"><button class="btn ghost small" id="dashReport">📄 Money report (PDF)</button></div>'}
     <div class="dash-per"><div class="seg" id="dashKind" style="margin:0;flex:1;min-width:230px">${[['fy', 'Financial year'], ['upto', 'Up to month']].map(([k, l]) => `<button data-k="${k}" class="${Dash.kind === k ? 'on' : ''}">${l}</button>`).join('')}</div>${keyOpts}</div>
-    <div class="dash-cards">${c1}${cAcc || c2}</div>
-    ${cAcc ? c2 : ''}
+    ${Dash.compact ? c2 : `<div class="dash-cards">${c1}${cAcc || c2}</div>
+    ${cAcc ? c2 : ''}`}
     ${cInc}
   </div>`;
   $$('#dashKind button').forEach(b => b.addEventListener('click', () => { Dash.kind = b.dataset.k; Dash.key = null; renderDash(); }));
@@ -7479,10 +7495,8 @@ const guessFinCat = d => {
 };
 
 function openAdd(kind) {
-  if (!kind && currentTab === 'money' && finUnlocked()) {
-    if (prefs.moneySeg === 'snotes') { newSecretNote(); return; }
-    if (prefs.moneySeg === 'plan' && planCfg()) { const c = planCfg(), cur = isoMonth(new Date()); planMonthSheet(cur < c.startMonth ? c.startMonth : cur); return; }
-  }
+  if (!kind && currentTab === 'notes' && activeFolder === '__locked__' && lockedOk()) { newSecretNote(); return; }   // v2.39
+  // v2.39: on every Money screen (Plan too) ＋ opens the same money form — Spent / Received / Udhaar / Transfer
   if (!kind) {
     const tab = currentTab;
     kind = tab === 'notes' ? 'note' : tab === 'dates' ? 'date' : tab === 'docs' ? 'doc' : tab === 'money' ? 'money' : 'task';
@@ -7782,7 +7796,7 @@ function runSearchBase() {
     const id = b.dataset.id, k = b.dataset.k; Sheets.close('shSearch', true);
     if (k === 'Task' || k === 'Step') { showTab('tasks'); previewTask(id); }
     else if (k === 'Note') { showTab('notes'); previewNote(id); }
-    else if (k === 'Private') { setPref('moneySeg', 'snotes'); showTab('money'); previewNote(id); }
+    else if (k === 'Private') { activeFolder = '__locked__'; showTab('notes'); previewNote(id); }   // v2.39
     else if (k === 'Date') { setPref('dateSeg', 'dates'); datePath = null; showTab('dates'); openDate(id); }
     else if (k === 'Bill') { setPref('dateSeg', 'bills'); showTab('dates'); openBill(id); }
     else if (k === 'Doc') { showTab('docs'); showDoc(id); }
@@ -9577,7 +9591,7 @@ function moneyRecents() {
 /* ==========================================================================
    MONEY — insights sheet: dashboard, net worth, budgets, subscriptions
    ======================================================================== */
-function openInsights() { renderInsights(); if (!Sheets.isOpen('shInsights')) Sheets.open('shInsights'); }
+function openInsights() { Dash.box = 'ledgerDash'; Dash.compact = false; renderInsights(); if (!Sheets.isOpen('shInsights')) Sheets.open('shInsights'); }
 function renderInsights() {
   if (!Fin.key) return;
   try { renderDash(); } catch (e) { RLOG.error('dashboard', e); }
@@ -9827,7 +9841,7 @@ function openWeekly() {
     const top = Object.entries(byC).sort((a, b) => b[1] - a[1]).slice(0, 3);
     const subs = detectSubs().length;
     money = `<div class="group-title">₹ Money · last 7 days</div><div class="wk-grid"><div><span class="wk-n">${rsShort(M.out)}</span><br>spent</div><div><span class="wk-n">${rsShort(M.inc)}</span><br>received</div>${M.inv ? `<div><span class="wk-n">${rsShort(M.inv)}</span><br>into investments</div>` : ''}</div>
-      ${top.length ? `<p class="hint" style="margin:-4px 4px 8px">Most on ${top.map(([c, a]) => `${esc(c)} ${rsShort(a)}`).join(' · ')}.</p>` : ''}${subs ? `<button class="linkbtn" id="wkSubs">${subs} payment${subs > 1 ? 's look' : ' looks'} like a subscription — review ›</button>` : ''}`;
+      ${top.length ? `<p class="hint" style="margin:-4px 4px 8px">Most on ${top.map(([c, a]) => `${esc(c)} ${rsShort(a)}`).join(' · ')}.</p>` : ''}${subs && false ? `<button class="linkbtn" id="wkSubs">${subs} payment${subs > 1 ? 's look' : ' looks'} like a subscription — review ›</button>` : ''}`;
   }
   const last = +(lsGet('r2_lastReview') || 0);
   $('wkBody').innerHTML = `<div class="td-h">Week of ${fmtDate(wk, true)} – ${fmtDate(t, true)}</div>
@@ -9888,6 +9902,10 @@ const WHATS_NEW = [
   { t: '<b>Fixed — monthly check-up</b>: each day-to-day estimate now shows how much of it was used, from its own account first. Before, every estimate showed the same total (e.g. “₹368 spent” three times).', priv: true },
   { t: '<b>Work out the month</b> treats a short account and an over account as one transfer only when money really moves between them (bank → cash, a card’s bill account → the card, or a regular or past transfer). Before, it could pair a card with an unrelated account.', priv: true },
   { t: '<b>Udhaar give (estimate)</b>: udhaar you really give that person now reduces the planned amount, rupee for rupee, from the month the plan item was made until 2 months after the planned month. Before, one entry near the month removed the whole estimate, and anything earlier was counted twice.', priv: true },
+  { t: '<b>× Multiply amounts</b> (Accounts): multiply every Money amount by 10, 100, 1000, ÷10, ÷100… or any number. Rates, dates and counts stay as they are, so every balance and total comes out multiplied the same way. A Drive backup is made first, and Undo is offered straight after.', priv: true },
+  { t: '<b>Private notes are in Notes</b>: PNote has left Money. Your private notes are now in Notes → 🔒 Locked, which only appears while your private code is entered. They are the same notes, still encrypted.', priv: true },
+  { t: '<b>One ＋ for money</b>: on every Money screen, Plan included, ＋ opens the same form — Spent, Received, Udhaar, Paid by someone, Transfer. The monthly check-up stays on its own button.', priv: true },
+  { t: '<b>Simpler Ledger</b>: the 📊 Spending button is gone. Its income table (expected, received, not received, still to come) and expected savings are now in Accounts → Income & savings. Balances were already in Accounts.', priv: true },
   { t: '<b>Monthly check-up on a computer</b>: back to one column you scroll down, as on the phone, in a panel beside the list (it was spread across most of the screen in two columns).', priv: true },
   { t: '<b>On a computer, Share saves the file</b>: sharing a document (and backups, Excel exports, the money report, a person’s ZIP) now saves the file to the computer — usually Downloads — instead of opening the Windows share window, which had no Save. “Share… (Mail, WhatsApp, nearby)” is still there under it. The iPhone is unchanged.' },
   { t: '<b>Documents</b>: Number / ID can have several lines (press Enter for a new line) — e.g. an account number and its IFSC. Lists show the lines side by side; the document shows them one under the other; each line is masked on its own.' },
@@ -10708,7 +10726,7 @@ function renderVaultCard() {
 function openCards(editId) {
   if (window.GHOST) { ghostCrash(true); return; }
   if (!finUnlocked()) { toast('Card & account details are now in Money → PNote → “Cards & accounts”. Open Money first.'); return; }
-  { vaultToNote(); const n = all('snote').find(x => x.fromVault); if (n) { setPref('moneySeg', 'snotes'); showTab('money'); previewNote(n.id); return; } }   // v2.27
+  { vaultToNote(); const n = all('snote').find(x => x.fromVault); if (n) { activeFolder = '__locked__'; showTab('notes'); previewNote(n.id); return; } }   // v2.27
   vtShown = new Set();
   if (editId !== undefined) vaultEditor(editId); else vaultList();
   if (!Sheets.isOpen('shCards')) Sheets.open('shCards');
@@ -12037,4 +12055,78 @@ function pairOk(from, to) {
   if (recurs().some(r => r.kind === 'transfer' && r.from === from.id && r.to === to.id)) return true;
   const since = isoLocal(new Date(Date.now() - 365 * 86400000));
   return all('fin').some(e => e.kind === 'transfer' && e.acct === from.id && e.to === to.id && (e.date || '') >= since && !/balance check/i.test(e.desc || ''));
+}
+/* ==========================================================================
+   v2.39 — MULTIPLY EVERY MONEY AMOUNT (e.g. ×10, ÷100)
+   Every stored amount is multiplied; rates (%), counts, days and dates are not,
+   so every figure the app works out (balances, statements, udhaar, the plan,
+   interest, EMI splits) comes out multiplied by the same number.
+   Not touched: locked notes (PNote), documents, text you typed.
+   A Drive backup is made first when Drive is set up, and Undo puts every
+   record back exactly as it was.
+   ======================================================================== */
+const SCALE_CHOICES = [[10, '×10'], [100, '×100'], [1000, '×1000'], [0.1, '÷10'], [0.01, '÷100'], [0.001, '÷1000'], [0.0001, '÷10000']];
+const r6 = n => Math.round(n * 1e6) / 1e6;
+/* one record → its multiplied copy, or null when nothing in it changes */
+function scaleRecord(r, f) {
+  const x = JSON.parse(JSON.stringify(r)); let n = 0;
+  const num = (o, k) => { if (o && o[k] != null && o[k] !== '' && isFinite(+o[k]) && +o[k] !== 0) { const was = o[k]; o[k] = typeof was === 'string' ? String(r6(+was * f)) : r6(+was * f); n++; } };
+  if (x.type === 'fin') { num(x, 'amount'); num(x, 'paidAmount'); (x.pays || []).forEach(p => num(p, 'amt')); }
+  else if (x.type === 'acct') { num(x, 'open'); num(x, 'amount'); num(x, 'emi'); if (x.sip) num(x.sip, 'amt'); (x.values || []).forEach(v => num(v, 'a')); if (x.int) num(x.int, 'amt'); if (x.billPlan) num(x.billPlan, 'amt'); }
+  else if (x.type === 'recur') { num(x, 'amt'); (x.steps || []).forEach(s => num(s, 'a')); }
+  else if (x.type === 'planmonth') { Object.values(x.items || {}).forEach(o => num(o, 'a')); (x.extra || []).forEach(o => num(o, 'a')); Object.keys(x.checked || {}).forEach(k => num(x.checked, k)); }
+  else if (x.type === 'goal') num(x, 'amt');
+  else if (x.type === 'budget') num(x, 'amount');
+  else if (x.type === 'plancfg') num(x, 'openingCash');
+  return n ? x : null;
+}
+const SCALE_TYPES = ['fin', 'acct', 'recur', 'planmonth', 'goal', 'budget', 'plancfg'];
+function scalePlan(f) { return Object.values(records).filter(r => !r.deleted && SCALE_TYPES.includes(r.type)).map(r => ({ was: r, now: scaleRecord(r, f) })).filter(x => x.now); }
+function applyScale(plan) {
+  plan.forEach(({ now }) => { const r = records[now.id]; if (!r) return; Object.keys(r).forEach(k => { if (!(k in now)) delete r[k]; }); Object.assign(r, now); put(r, { render: false }); });
+}
+function scaleSheet() {
+  if (!finUnlocked()) { toast('Enter your private code first.'); return; }
+  const c = planCfg(), worth = c ? balancesOn(c, todayISO()).money : null;
+  const nonzero = all('fin').map(e => +e.amount || 0).filter(v => v > 0), smallest = nonzero.length ? Math.min(...nonzero) : 0;
+  const cnt = t => all(t).length;
+  planSheet('Multiply all amounts', `<p class="hint" style="margin:0 4px 10px">Every amount in Money is multiplied by the number you pick: Ledger entries and udhaar (with every payment), opening balances, loans, EMIs, SIPs, fund values, recurring items, check-ups, goals and budgets. <b>Not changed:</b> interest and return rates (%), dates, days, number of EMIs, locked notes, documents and anything you typed as text.</p>
+    <div class="field"><label>Multiply by</label><div class="wrapchips" id="scF">${SCALE_CHOICES.map(([v, l], i) => `<button type="button" data-f="${v}" class="${i === 0 ? 'on' : ''}">${l}</button>`).join('')}<button type="button" data-f="other">Other</button></div>
+      <input id="scOther" class="hidden" inputmode="decimal" placeholder="e.g. 2.5 or 0.5" style="margin-top:8px"></div>
+    <div class="group pl-group" id="scPrev"></div>
+    <label class="switch-row" style="margin-top:10px"><span>I understand every amount changes, on all my devices<small>${driveOn() ? 'A backup is saved to your Drive folder first, and Undo is offered straight after.' : 'Drive is not set up, so no backup is made first — save one from Settings → Data if you want one. Undo is offered straight after.'}</small></span><input type="checkbox" class="sw" id="scOk"></label>`,
+    () => {
+      const f = scaleFactor();
+      if (!(f > 0) || f === 1) { planMsg('Pick a number other than 1.', true); return false; }
+      if (!$('scOk').checked) { planMsg('Tick “I understand…” to go ahead.', true); return false; }
+      runScale(f); return true;
+    }, 'Multiply');
+  const scaleFactor = () => { const on = $('scF').querySelector('.on'); if (!on) return NaN; return on.dataset.f === 'other' ? calcAmount($('scOther').value) : +on.dataset.f; };
+  const prev = () => {
+    const f = scaleFactor(), ok = f > 0 && f !== 1, plan = ok ? scalePlan(f) : [];
+    const li = (k, v, sub) => `<div class="pl-row"><span class="r-name">${k}${sub ? `<small class="dq-sub">${sub}</small>` : ''}</span><b class="mono">${v}</b></div>`;
+    $('scPrev').innerHTML = !ok ? li('Pick a number', '—') :
+      (worth != null ? li('Money you have', `${rsShort(worth)} → ${rsShort(worth * f)}`) : '')
+      + (smallest ? li('Smallest Ledger amount', `${rs(smallest)} → ${rs(r6(smallest * f))}`, r6(smallest * f) < 0.01 ? 'shows as ₹0.00 — kept to 6 decimals, so multiplying back restores it' : '') : '')
+      + li('Records changed', String(plan.length), `${cnt('fin')} Ledger entries · ${cnt('acct')} accounts · ${cnt('recur')} recurring · ${cnt('planmonth')} check-up months`);
+    $('pshSave').textContent = ok ? 'Multiply by ' + (f >= 1 ? f : '1/' + r6(1 / f)) : 'Multiply';
+  };
+  $$('#scF button').forEach(b => b.addEventListener('click', () => { $$('#scF button').forEach(x => x.classList.toggle('on', x === b)); $('scOther').classList.toggle('hidden', b.dataset.f !== 'other'); if (b.dataset.f === 'other') $('scOther').focus(); prev(); }));
+  $('scOther').addEventListener('input', prev);
+  prev();
+}
+async function runScale(f) {
+  const plan = scalePlan(f);
+  if (!plan.length) { toast('There are no amounts to change.'); return; }
+  if (driveOn()) {
+    toast('Saving a backup to Drive first…', null, null, 30000);
+    try { await AutoBackup.run(); } catch (e) { RLOG.error('scale backup', e); toast('Could not save the backup (' + e.message + '). Nothing was changed.'); return; }
+  }
+  const before = plan.map(x => JSON.parse(JSON.stringify(x.was)));
+  applyScale(plan); scheduleRender();
+  RLOG.info('scaled money amounts', f, plan.length);
+  toast(`Every amount multiplied by ${f >= 1 ? f : '1/' + r6(1 / f)} (${plan.length} records).`, 'Undo', () => {
+    before.forEach(b => { const r = records[b.id]; if (!r) return; Object.keys(r).forEach(k => { if (!(k in b)) delete r[k]; }); Object.assign(r, b); put(r, { render: false }); });
+    scheduleRender(); toast('Amounts put back as they were.');
+  }, 30000);
 }
