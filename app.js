@@ -5,7 +5,7 @@
    Settings → Diagnostics → Download log as register-log-YYYY-MM-DD.txt.
    ======================================================================== */
 'use strict';
-const APP_VERSION = '2.39.0';
+const APP_VERSION = '2.39.1';
 /* index.html names the app.js it was built with; a mismatch means one of the two files was not updated */
 const PAGE_VERSION = (document.querySelector('meta[name="app-version"]') || {}).content || '';
 const LOG_KEY = 'r2_log';
@@ -14,7 +14,8 @@ const RLOG = (() => {
   let buf = [];
   try { buf = JSON.parse(localStorage.getItem(LOG_KEY) || '[]'); } catch (e) { buf = []; }
   let t = null;
-  const flush = () => { if (window.__erasing) return; try { localStorage.setItem(LOG_KEY, JSON.stringify(buf.slice(-LOG_MAX))); } catch (e) {} };
+  const flush = () => { if (window.__erasing || window.__tabPaused) return;   // v2.39.1: a paused second tab must not overwrite the working tab's log
+    try { localStorage.setItem(LOG_KEY, JSON.stringify(buf.slice(-LOG_MAX))); } catch (e) {} };
   const write = (level, args) => {
     const msg = args.map(a => a instanceof Error ? (a.message + (a.stack ? ' | ' + a.stack.split('\n')[1] : ''))
                           : typeof a === 'object' ? (() => { try { return JSON.stringify(a); } catch (e) { return String(a); } })()
@@ -815,11 +816,11 @@ const Sync = {
   soon(ms) { if (!this.on() || window.__erasing) return; clearTimeout(this.timer); this.timer = setTimeout(() => this.run(), ms || 1500); },
 
   async run(manual) {
-    if (window.GHOST) return false;
+    if (window.GHOST || window.__tabPaused) return false;
     if (!this.on()) { this.status('', 'Local only — connect a Sheet in Settings'); if (manual) toast('Sync is not set up — see Settings.'); return false; }
     if (!navigator.onLine) { this.status('err', 'Offline — changes are saved on this device'); if (manual) toast('Offline. Everything is saved here and will sync later.'); return false; }
     if (this.busy) { this.again = true; return false; }
-    this.busy = true; this.status('busy', 'Syncing…');
+    this.busy = true; this.manual = !!manual; this.status('busy', 'Syncing…');
     try {
       this.fresh = !(await DB.get('firstSync'));
       if (this.fresh) await this.pull();                   // first sync of this device: take the Sheet's copies first
@@ -842,7 +843,7 @@ const Sync = {
       if (manual) toast('Sync failed: ' + (e.message || 'network error') + '. Your changes are safe here.');
       return false;
     } finally {
-      this.busy = false; this.fresh = false; this.conflicts = null;
+      this.busy = false; this.manual = false; this.fresh = false; this.conflicts = null;
       if (this.conflictsMade) { const k = this.conflictsMade; this.conflictsMade = 0; toast(`${k} note${k > 1 ? 's were' : ' was'} also changed on another device — your version is kept as a "conflict copy".`, null, null, 8000); }
       if (this.again) { this.again = false; this.soon(800); }
     }
@@ -924,12 +925,20 @@ const Sync = {
   },
 
   async pull() {
-    const rf = !!this.refetch, since = rf ? 0 : ((await DB.get('cursor')) || 0);
+    // v2.39.1: "Sync now" and every 6 hours read the whole Sheet, not only what changed since the last bookmark —
+    // a PC was found 62 changes behind while its quick downloads reported nothing new
+    const lastFull = +((await DB.get('lastFullPull')) || 0);
+    const rf = !!this.refetch || !!this.manual || nowMs() - lastFull > 6 * 3600000;
+    const cur = (await DB.get('cursor')) || 0, since = rf ? 0 : cur;
     const d = await this.call('pull', { since });
     if (rf) this.refetch = false;                          // only once the full read really happened
-    const n = await mergeRemote(d.records || []);
+    const rows = d.records || [];
+    const n = await mergeRemote(rows);
     await DB.set('cursor', d.serverTime || nowMs());
-    if (n) RLOG.info('pulled', n, 'of', (d.records || []).length);
+    if (rf) await DB.set('lastFullPull', nowMs());
+    if (n) RLOG.info('pulled', n, 'of', rows.length, rf ? '(full read)' : '');
+    else if (rf || rows.length) RLOG.info('pulled 0 of', rows.length, rf ? '(full read)' : '(since ' + since + ')');
+    if (rf && n && cur && lastFull) RLOG.warn('full read found', n, 'changes the quick downloads had missed');
     return n;
   }
 };
@@ -1075,6 +1084,29 @@ window.addEventListener('online', () => Sync.soon(300));
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') Sync.soon(600); });
 setInterval(() => { if (document.visibilityState === 'visible') Sync.soon(10); }, 120000);
 
+
+/* v2.39.1: ONE TAB AT A TIME. Two Register tabs share the download bookmark but each keeps its own copy in memory,
+   so the tab that did not download keeps showing old items, and "Sync now" there finds nothing new.
+   The newest tab works; any older one is paused until it is reloaded. */
+(function oneTab() {
+  if (typeof BroadcastChannel === 'undefined') return;
+  let bc; try { bc = new BroadcastChannel('register-one-tab'); } catch (e) { return; }
+  const me = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  const pause = () => {
+    if (window.__tabPaused) return;
+    window.__tabPaused = true; clearTimeout(Sync.timer);
+    RLOG.warn('another Register tab was opened; this one is paused');
+    const d = document.createElement('div'); d.id = 'tabPaused';
+    d.setAttribute('style', 'position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.72);padding:24px');
+    d.innerHTML = '<div style="max-width:380px;background:var(--card,#fff);color:var(--text,#111);border-radius:16px;padding:22px;text-align:center;font:15px/1.45 -apple-system,system-ui,sans-serif">'
+      + '<b style="font-size:17px">Register is open in another tab</b><p style="margin:10px 0 16px">This tab is paused so the two cannot show different things. Use the other tab, or use this one instead.</p>'
+      + '<button class="btn brass" id="tabUseHere" style="width:100%">Use this tab</button></div>';
+    document.body.appendChild(d);
+    d.querySelector('#tabUseHere').addEventListener('click', () => location.reload());
+  };
+  bc.onmessage = e => { const m = e && e.data; if (m && m.hi && m.hi !== me) pause(); };
+  bc.postMessage({ hi: me });
+})();
 /* ==========================================================================
    IMAGES
    With a Drive folder set: full-size file in your Drive, bytes proxied back
@@ -3410,7 +3442,7 @@ function renderUdhPerson(g) {
         ${list.length > 1 ? `<button class="linkbtn" data-settleall="1">Settle all with ${esc(p)}</button>` : ''}
         ${done.length ? `<div class="udh-sh" style="margin:10px 0 2px">Settled</div>${done.map(e => line(e, true)).join('')}` : ''}</div>
       <p class="hint" style="margin:8px 0 0 46px">Tap an entry for its ledger.</p>
-      <div class="btn-row" style="margin:8px 0 0 46px">${list.length ? '<button class="btn small" id="udPay">＋ Payment</button>' : ''}<button class="btn ghost small" id="udFull">📒 Full ledger</button><button class="btn ghost small" id="udShare">⇪ Share statement</button>${typeof accts === 'function' && accts().length && planCfg() ? '<button class="btn ghost small" id="udStmt">📒 Month by month</button>' : ''}</div></div>`;
+      <div class="btn-row" style="margin:8px 0 0 46px;flex-wrap:wrap">${list.length ? '<button class="btn small" id="udPay">＋ Payment</button>' : ''}<button class="btn ghost small" id="udFull">📒 Full ledger</button><button class="btn ghost small" id="udShare">⇪ Share statement</button>${typeof accts === 'function' && accts().length && planCfg() ? '<button class="btn ghost small" id="udStmt">📒 Month by month</button>' : ''}</div></div>`;
   $('udBack').addEventListener('click', () => { Udh.person = null; renderUdhaar(); });
   $('udShare').addEventListener('click', () => shareUdhStatement(g));
   $('udFull').addEventListener('click', () => openUdhPersonLedger(g.k));   // v2.26.1
@@ -11750,6 +11782,10 @@ async function sheetCompare() {
         : 'deleted here';
       missing.push({ id, type: x.rec.type, title: String(x.rec.title || x.rec.label || x.rec.name || x.rec.text || '(untitled)').split('\n')[0].slice(0, 60), reason, rec: x.rec });
     });
+    // v2.39.1: present here but an older copy (a missed download) — the merge above has just replaced it
+    const stale = [];
+    sheet.forEach((x, id) => { const p = pre.get(id); if (p && !p.dirty && p.at < (x.rec.updatedAt || 0)) stale.push({ type: x.rec.type, title: String(x.rec.title || x.rec.label || x.rec.name || x.rec.text || '(untitled)').split('\n')[0].slice(0, 60), del: !!x.rec.deleted }); });
+    if (stale.length) RLOG.warn('sheet compare: older copies here', stale.length);
     // here but not on the Sheet
     const notUp = Object.values(records).filter(r => RECORD_WORDS[r.type] && !r.deleted && !sheet.has(r.id) && !SEALED_TYPES.has(r.type));
     const byType = {}; sheet.forEach(x => { if (!x.rec.deleted) byType[x.rec.type] = (byType[x.rec.type] || 0) + 1; });
@@ -11761,6 +11797,7 @@ async function sheetCompare() {
       `Live on the Sheet: ${Object.entries(byType).map(([t, k]) => k + ' ' + word(t)).join(', ')}`,
       `Live on this device: ${here.live} (${Object.entries(here.byType).map(([t, k]) => k + ' ' + word(t)).join(', ')})`,
       `On the Sheet but not shown here: ${missing.length}`, ...missing.map(m => `  • ${word(m.type).replace(/s$/, '')}: ${m.title} — ${m.reason}`),
+      `Older here than on the Sheet (now updated): ${stale.length}`, ...stale.slice(0, 40).map(m => `  • ${word(m.type).replace(/s$/, '')}: ${m.title}${m.del ? ' (deleted on the Sheet)' : ''}`),
       `Here but not on the Sheet: ${notUp.length}`, ...notUp.slice(0, 30).map(r => `  • ${word(r.type).replace(/s$/, '')}: ${String(r.title || r.label || r.name || '(untitled)').slice(0, 60)}${r._dirty ? ' — waiting to upload' : r._tooBig ? ' — too big for the Sheet' : ''}`)
     ];
     const report = lines.join('\n');

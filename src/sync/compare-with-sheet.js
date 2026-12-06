@@ -39,6 +39,10 @@ async function sheetCompare() {
         : 'deleted here';
       missing.push({ id, type: x.rec.type, title: String(x.rec.title || x.rec.label || x.rec.name || x.rec.text || '(untitled)').split('\n')[0].slice(0, 60), reason, rec: x.rec });
     });
+    // v2.39.1: present here but an older copy (a missed download) — the merge above has just replaced it
+    const stale = [];
+    sheet.forEach((x, id) => { const p = pre.get(id); if (p && !p.dirty && p.at < (x.rec.updatedAt || 0)) stale.push({ type: x.rec.type, title: String(x.rec.title || x.rec.label || x.rec.name || x.rec.text || '(untitled)').split('\n')[0].slice(0, 60), del: !!x.rec.deleted }); });
+    if (stale.length) RLOG.warn('sheet compare: older copies here', stale.length);
     // here but not on the Sheet
     const notUp = Object.values(records).filter(r => RECORD_WORDS[r.type] && !r.deleted && !sheet.has(r.id) && !SEALED_TYPES.has(r.type));
     const byType = {}; sheet.forEach(x => { if (!x.rec.deleted) byType[x.rec.type] = (byType[x.rec.type] || 0) + 1; });
@@ -50,6 +54,7 @@ async function sheetCompare() {
       `Live on the Sheet: ${Object.entries(byType).map(([t, k]) => k + ' ' + word(t)).join(', ')}`,
       `Live on this device: ${here.live} (${Object.entries(here.byType).map(([t, k]) => k + ' ' + word(t)).join(', ')})`,
       `On the Sheet but not shown here: ${missing.length}`, ...missing.map(m => `  • ${word(m.type).replace(/s$/, '')}: ${m.title} — ${m.reason}`),
+      `Older here than on the Sheet (now updated): ${stale.length}`, ...stale.slice(0, 40).map(m => `  • ${word(m.type).replace(/s$/, '')}: ${m.title}${m.del ? ' (deleted on the Sheet)' : ''}`),
       `Here but not on the Sheet: ${notUp.length}`, ...notUp.slice(0, 30).map(r => `  • ${word(r.type).replace(/s$/, '')}: ${String(r.title || r.label || r.name || '(untitled)').slice(0, 60)}${r._dirty ? ' — waiting to upload' : r._tooBig ? ' — too big for the Sheet' : ''}`)
     ];
     const report = lines.join('\n');

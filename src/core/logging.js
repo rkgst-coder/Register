@@ -5,7 +5,7 @@
    Settings → Diagnostics → Download log as register-log-YYYY-MM-DD.txt.
    ======================================================================== */
 'use strict';
-const APP_VERSION = '2.39.0';
+const APP_VERSION = '2.39.1';
 /* index.html names the app.js it was built with; a mismatch means one of the two files was not updated */
 const PAGE_VERSION = (document.querySelector('meta[name="app-version"]') || {}).content || '';
 const LOG_KEY = 'r2_log';
@@ -14,7 +14,8 @@ const RLOG = (() => {
   let buf = [];
   try { buf = JSON.parse(localStorage.getItem(LOG_KEY) || '[]'); } catch (e) { buf = []; }
   let t = null;
-  const flush = () => { if (window.__erasing) return; try { localStorage.setItem(LOG_KEY, JSON.stringify(buf.slice(-LOG_MAX))); } catch (e) {} };
+  const flush = () => { if (window.__erasing || window.__tabPaused) return;   // v2.39.1: a paused second tab must not overwrite the working tab's log
+    try { localStorage.setItem(LOG_KEY, JSON.stringify(buf.slice(-LOG_MAX))); } catch (e) {} };
   const write = (level, args) => {
     const msg = args.map(a => a instanceof Error ? (a.message + (a.stack ? ' | ' + a.stack.split('\n')[1] : ''))
                           : typeof a === 'object' ? (() => { try { return JSON.stringify(a); } catch (e) { return String(a); } })()

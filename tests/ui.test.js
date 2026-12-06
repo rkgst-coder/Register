@@ -429,6 +429,21 @@ async function fresh(browser) {
     T.ok('Undo puts every amount back', await page.evaluate(() => records.fx1.amount === 250 && records.a_sbi.open === 5000));
     T.ok('no errors on the page (multiply)', errs.length === 0, errs.join(' ; ').slice(0, 300));
     await ctx.close(); }
+  /* ---- 12. v2.39.1: one tab at a time; full download on Sync now; udhaar buttons wrap ---- */
+  { const { ctx, page, errs } = await fresh(browser);
+    await page.goto(BASE + '/index.html'); await page.waitForTimeout(1500);
+    const p2 = await ctx.newPage(); await p2.goto(BASE + '/index.html'); await p2.waitForTimeout(1500);
+    T.ok('opening a second tab pauses the first one', await page.evaluate(() => !!window.__tabPaused && !!document.getElementById('tabPaused')));
+    T.ok('the newest tab keeps working', await p2.evaluate(() => !window.__tabPaused && !document.getElementById('tabPaused')));
+    T.ok('a paused tab does not sync', await page.evaluate(async () => (await Sync.run(true)) === false));
+    const since = await p2.evaluate(async () => {
+      const seen = []; Sync.call = async (a, b) => { if (a === 'pull') seen.push(b.since); return a === 'pull' ? { ok: true, records: [], serverTime: Date.now() } : { ok: true, written: 0, stale: [], rejected: [] }; };
+      Sync.on = () => true; await DB.set('cursor', 12345); await DB.set('lastFullPull', Date.now()); await DB.set('firstSync', 1);
+      Sync.busy = false; await Sync.run(false); const quick = seen.slice(); seen.length = 0; await Sync.run(true);
+      return { quick, manual: seen.slice() }; });
+    T.ok('a quick sync reads from the bookmark; Sync now reads the whole Sheet', since.quick[0] === 12345 && since.manual[0] === 0, JSON.stringify(since));
+    T.ok('no errors on the page (one tab)', errs.length === 0, errs.join(' ; ').slice(0, 300));
+    await ctx.close(); }
   await browser.close(); server.close();
   T.done();
 })().catch(T.crash);
