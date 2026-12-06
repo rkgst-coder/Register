@@ -272,7 +272,7 @@ function renderUdhPerson(g) {
         ${list.length > 1 ? `<button class="linkbtn" data-settleall="1">Settle all with ${esc(p)}</button>` : ''}
         ${done.length ? `<div class="udh-sh" style="margin:10px 0 2px">Settled</div>${done.map(e => line(e, true)).join('')}` : ''}</div>
       <p class="hint" style="margin:8px 0 0 46px">Tap an entry for its ledger.</p>
-      <div class="btn-row" style="margin:8px 0 0 46px">${list.length ? '<button class="btn small" id="udPay">＋ Payment</button>' : ''}<button class="btn ghost small" id="udFull">📒 Full ledger</button><button class="btn ghost small" id="udShare">⇪ Share statement</button>${typeof accts === 'function' && accts().length && planCfg() ? '<button class="btn ghost small" id="udStmt">📒 Month by month</button>' : ''}</div></div>`;
+      <div class="btn-row" style="margin:8px 0 0 46px;flex-wrap:wrap">${list.length ? '<button class="btn small" id="udPay">＋ Payment</button>' : ''}<button class="btn ghost small" id="udFull">📒 Full ledger</button><button class="btn ghost small" id="udShare">⇪ Share statement</button>${typeof accts === 'function' && accts().length && planCfg() ? '<button class="btn ghost small" id="udStmt">📒 Month by month</button>' : ''}</div></div>`;
   $('udBack').addEventListener('click', () => { Udh.person = null; renderUdhaar(); });
   $('udShare').addEventListener('click', () => shareUdhStatement(g));
   $('udFull').addEventListener('click', () => openUdhPersonLedger(g.k));   // v2.26.1
