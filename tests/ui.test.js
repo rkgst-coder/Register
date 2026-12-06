@@ -444,6 +444,23 @@ async function fresh(browser) {
     T.ok('a quick sync reads from the bookmark; Sync now reads the whole Sheet', since.quick[0] === 12345 && since.manual[0] === 0, JSON.stringify(since));
     T.ok('no errors on the page (one tab)', errs.length === 0, errs.join(' ; ').slice(0, 300));
     await ctx.close(); }
+  /* ---- 13. v2.39.1: permanent Inbox button; a change made during a sync is kept ---- */
+  { const { ctx, page, errs } = await fresh(browser);
+    await page.goto(BASE + '/index.html'); await page.waitForTimeout(1500);
+    await page.evaluate(() => { hideDecoy(); showTab('tasks'); renderInboxCard(); });
+    T.ok('Tasks shows the 📥 Inbox button when the Inbox is empty, without a count', await page.evaluate(() => { const b = $('tInbox'); return !!b && b.offsetParent !== null && $('tInboxN').classList.contains('hidden'); }));
+    await page.locator('#tInbox').click(); await page.waitForTimeout(400);
+    T.ok('tapping it opens the Inbox', await page.evaluate(() => Sheets.isOpen('shInbox') && /Inbox is empty/.test($('ibList').innerText)));
+    await page.evaluate(() => { Sheets.close('shInbox', true); put({ id: 'ibx1', type: 'inbox', text: 'Bill photo', imgs: [], deleted: false }); renderInboxCard(); });
+    T.ok('with an item waiting, it shows the count', await page.evaluate(() => $('tInboxN').textContent === '1' && !$('tInboxN').classList.contains('hidden')));
+    const kept = await page.evaluate(async () => {
+      const t = newTask({ title: 'Exhaust' }); const old = { ...t, status: 'active', updatedAt: t.updatedAt - 5000, _dirty: 0 };
+      Sync.on = () => true; await DB.set('firstSync', 1);
+      Sync.call = async (a) => { if (a === 'pull') { setStatus(records[t.id], 'done'); return { ok: true, records: [{ payload: JSON.stringify(old) }], serverTime: Date.now() }; } return { ok: true, written: 1, stale: [], rejected: [] }; };
+      await Sync.run(true); return records[t.id].status; });
+    T.ok('a task ticked while a sync is downloading stays ticked', kept === 'done', kept);
+    T.ok('no errors on the page (inbox button)', errs.length === 0, errs.join(' ; ').slice(0, 300));
+    await ctx.close(); }
   await browser.close(); server.close();
   T.done();
 })().catch(T.crash);

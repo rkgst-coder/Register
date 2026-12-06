@@ -1025,6 +1025,8 @@ async function mergeRemote(rows, fromImport) {
         }
         if (Fin.key !== k) { sealed[rec.id] = rec; writes.push(rec); n++; continue; }
         const lp = records[rec.id];
+        // v2.39.1: you may have saved this entry while it was being decrypted — your newer save stays and uploads next
+        if (lp && lp._dirty && (lp.updatedAt || 0) >= (rec.updatedAt || 0)) continue;
         if (!fromImport && lp && (lp._dirty || (Sync.conflicts && Sync.conflicts[rec.id]))) conflictCopy(Sync.conflicts && Sync.conflicts[rec.id] || lp, p.deleted ? '\u0000' : p.text, p.deleted ? '\u0000' : p.title);
         sealed[rec.id] = rec; p._dirty = rec._dirty; records[rec.id] = p;
       } else {
@@ -7054,6 +7056,7 @@ const inboxItems = () => all('inbox').sort((a, b) => b.createdAt - a.createdAt);
 function renderInboxCard() {
   const box = $('inboxCard'); if (!box) return;
   const n = window.GHOST ? 0 : inboxItems().length;
+  { const t = $('tInbox'), c = $('tInboxN'); if (t) { t.classList.toggle('hidden', !!window.GHOST); if (c) { c.textContent = n; c.classList.toggle('hidden', !n); } t.setAttribute('aria-label', n ? `Inbox, ${n} to sort` : 'Inbox, empty'); } }   // v2.39.1
   box.innerHTML = n ? `<button class="inbox-card" id="inboxGo"><span>📥 <b>Inbox · ${n} to sort</b><br><small class="muted">${esc(inboxItems().slice(0, 2).map(i => i.text ? i.text.split('\n')[0].slice(0, 40) : '📷 photo').join(' · '))}</small></span><b>Sort ›</b></button>` : '';
   if ($('inboxGo')) $('inboxGo').addEventListener('click', openInbox);
 }
@@ -7233,7 +7236,7 @@ Scan.openEdit = function (f, pages) {
   chipGroup($('scMode'), [{ v: 'doc', l: 'Document' }, { v: 'bw', l: 'Black & white' }, { v: 'orig', l: 'Original' }], 'orig', v => { this.mode = v; this.render(); });
   this.render(); $('scMsg').className = 'msg'; $('scMsg').textContent = `Editing "${f.name}". Saving replaces it (the old file goes to Drive's Trash).`;
 };
-
+$('tInbox') && $('tInbox').addEventListener('click', () => { if (!window.GHOST) openInbox(); });   // v2.39.1: permanent Inbox button on Tasks
 /* ==========================================================================
    v2.15
    ======================================================================== */

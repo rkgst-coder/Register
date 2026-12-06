@@ -974,6 +974,9 @@ html.decoy-on .hint-bubble{display:none}
 .t-greet p{margin:6px 0 0;font-size:.9375rem;color:var(--ink-soft);line-height:1.35}
 .t-greet p .warn{color:var(--seal);font-weight:600}
 .t-ring{position:relative;width:64px;height:64px;flex:none}
+/* v2.39.1: permanent Inbox button on Tasks */
+.t-inbox{position:relative;flex:none;align-self:center;width:44px;height:44px;margin-right:6px;border:1px solid var(--line,rgba(0,0,0,.12));border-radius:12px;background:transparent;font-size:20px;line-height:1;cursor:pointer;color:inherit}
+.t-inbox-n{position:absolute;top:-6px;right:-6px;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--brass,#b8862b);color:#fff;font:600 11px/18px -apple-system,system-ui,sans-serif;text-align:center}
 .t-ring svg{width:64px;height:64px;transform:rotate(-90deg)}
 .t-ring circle{fill:none;stroke-width:5}
 .t-ring .trk{stroke:var(--line)}
@@ -1271,6 +1274,7 @@ html[data-theme="dark"] .note-rich mark{background:#6b5a16}
       <div class="t-hero" id="tHero">
         <div class="t-hero-top">
           <div class="t-greet"><b id="tDayLbl"></b><p id="tMsg"></p></div>
+          <button class="t-inbox" id="tInbox" type="button" aria-label="Inbox" title="Inbox — shared and captured items to sort">📥<span class="t-inbox-n hidden" id="tInboxN"></span></button>
           <div class="t-ring" id="tRing" aria-hidden="true"><svg viewBox="0 0 48 48"><circle class="trk" cx="24" cy="24" r="20"/><circle class="arc" id="tArc" cx="24" cy="24" r="20"/></svg><span id="tRingN">0</span></div>
         </div>
         <div class="t-clean hidden" id="tClean"></div>
