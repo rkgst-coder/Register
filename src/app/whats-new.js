@@ -3,6 +3,9 @@
    ======================================================================== */
 /* v2.20: items marked priv are shown only while Money is open */
 const WHATS_NEW = [
+  { t: '<b>Home</b>: a new first tab. The dial shows the next 30 days: tap a day (or drag round with a mouse) to see what is due and tick it off. Below it: the year ahead month by month, tasks, and recent notes. To open Register on it: Settings → Open on → Home.' },
+  { t: '<b>Five Home styles</b>: Dial, Skyline, Calendar, Orbit and Planner. Choose in Settings → Look & Feel → Home style. Each device keeps its own choice.' },
+  { t: '<b>Money on Home</b>: tap the middle of the dial 3 times (the moon in Skyline, the big date in Calendar and Planner) and enter your code (or Face ID). Home turns over to the month’s spending, with categories, six months, balances and udhaar. It closes when you leave Home, tap Lock money, or Money locks.', priv: true },
   { t: '<b>Fixed — a person’s ledger</b>: when part of a payment was “extra when settling” and that extra was later paid back, the ledger left the repayment out, so its total disagreed with the person’s screen. It is now listed.', priv: true },
   { t: '<b>Settled udhaar</b>: people with nothing open now sit in the “Settled udhaar” fold, not at the bottom of the people list.', priv: true },
   { t: '<b>Fixed — a month that is over</b>: once a month is marked checked, a planned item you did not tick (e.g. an ATM withdrawal) is taken as not having happened. Before, the Plan and the account statement still counted it. In a month not yet checked, it now says “planned · not ticked”.', priv: true },
