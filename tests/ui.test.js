@@ -515,6 +515,21 @@ async function fresh(browser) {
     await page.evaluate(() => { hideDecoy(); showTab('home'); }); await page.waitForTimeout(300);
     await page.locator('[data-hmdone="t1"]').click(); await page.waitForTimeout(300);
     T.ok('ticking a task on Home finishes it', await page.evaluate(() => records.t1.status) === 'done');
+    await page.evaluate(() => { lockFinance(true); setStatus(records.t1, 'active'); });
+    for (const st of ['skyline', 'calendar', 'orbit', 'planner', 'dial']) {
+      await page.evaluate(() => { showTab('home'); openSettings(); setShowPage('look'); }); await page.waitForTimeout(350);
+      await page.locator(`[data-hs="${st}"]`).click(); await page.evaluate(() => Sheets.close('shSettings', true)); await page.waitForTimeout(350);
+      const body = () => page.locator('#homeBody').innerText();
+      T.ok(st + ': chosen in Settings, shows the late task, nothing about Money', await page.evaluate(s => prefs.homeStyle === s, st) && /Late one/.test(await body()) && !money.test(await text()));
+      if (st !== 'dial') { if (st === 'planner') await page.locator('[data-hmweek="1"]').click(); else await page.locator('[data-hmi="3"]').first().click(); await page.waitForTimeout(150);
+        T.ok(st + ': choosing a day works', st === 'planner' ? await page.evaluate(() => Home.sel === 7) : /<b>Third day/.test(await page.locator('#hmSide').innerText())); }
+      await page.waitForTimeout(2100); for (let i = 0; i < 3; i++) await page.locator('#hmHub').click(); await page.waitForTimeout(400);
+      T.ok(st + ': 3 taps ask for the code', await page.evaluate(() => Sheets.isOpen('shVault')) && !money.test(await text()));
+      await page.fill('#vaCode', 'test-code-1234'); await page.locator('#vaOk').click(); await page.waitForTimeout(1700);
+      T.ok(st + ': the code opens Money with the right total', /5,321/.test(await page.locator('#hmHub').innerText()) && /Secret rent/.test(await body()));
+      await page.locator('.hm-meter[data-hmcat="Food"]').click(); T.ok(st + ': a category filters it', /1,000/.test(await page.locator('#hmHub').innerText()));
+      await page.locator('#hmLock').click(); await page.waitForTimeout(200);
+      T.ok(st + ': Lock money wipes it', !money.test(await text())); }
     T.ok('no errors on the page (home)', errs.length === 0, errs.join(' ; ').slice(0, 300));
     await ctx.close(); }
   await browser.close(); server.close();

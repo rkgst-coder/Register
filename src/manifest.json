@@ -66,6 +66,7 @@
   "money/month-summary.js",
   "money/udhaar-payments-fund-link.js",
   "money/scale-amounts.js",
-  "app/home.js"
+  "app/home.js",
+  "app/home-styles.js"
  ]
 }

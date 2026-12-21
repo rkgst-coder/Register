@@ -82,6 +82,8 @@ function homeTurn(i, n) { const want = i * 360 / n; let d = (want - Home.ang) % 
 /* ---------- front ---------- */
 function homeFront() {
   const days = homeDays(); Home.days = days; if (Home.sel >= HOME_DAYS) Home.sel = 0;
+  const style = HOME_STYLES[homeStyle()], pages = `<div class="hm-pages">${homeYear()}${homeWork()}${homeNotes()}</div>`;
+  if (style.front) return style.front(days, homeLegend(days)) + pages;
   homeTurn(Home.sel, HOME_DAYS);
   const labels = days.map((d, i) => { const x = new Date(d.iso + 'T00:00:00'); return { n: x.getDate(), soft: x.getDay() === 0 || x.getDay() === 6, now: !i }; });
   const dial = homeDial(labels, (i, a) => {
@@ -90,15 +92,18 @@ function homeFront() {
     if (L.length > 4) { const [x, y] = homeXY(103, a); g += `<text x="${x}" y="${(+y + 4).toFixed(1)}" class="hm-more">+${L.length - 3}</text>`; }
     return g;
   }, Home.sel, 'Next 30 days');
-  const seen = days.flatMap(d => d.items), legend = Object.keys(HOME_KIND).map(k => { const n = seen.filter(e => e.k === k).length; return `<span>${homeKey(k)}${n} ${esc(HOME_KIND[k][0].toLowerCase())}${n === 1 ? '' : 's'}</span>`; }).join('');
-  return `<div class="hm-top"><div class="hm-l">${dial}<div class="hm-legend">${legend}</div></div><section class="hm-side" id="hmSide" aria-live="polite"></section></div>
-    <div class="hm-pages">${homeYear()}${homeWork()}${homeNotes()}</div>`;
+  return `<div class="hm-top"><div class="hm-l">${dial}${homeLegend(days)}</div><section class="hm-side" id="hmSide" aria-live="polite"></section></div>${pages}`;
+}
+function homeLegend(days) {
+  const seen = days.flatMap(d => d.items);
+  return `<div class="hm-legend">${Object.keys(HOME_KIND).map(k => { const n = seen.filter(e => e.k === k).length; return `<span>${homeKey(k)}${n} ${esc(HOME_KIND[k][0].toLowerCase())}${n === 1 ? '' : 's'}</span>`; }).join('')}</div>`;
 }
 function homeSide() {
   const d = Home.days[Home.sel], x = new Date(d.iso + 'T00:00:00'), late = d.items.filter(e => e.late).length;
   $('hmHub').innerHTML = `<small>${esc(dateFmt(x, { weekday: 'long' }))}</small><b>${x.getDate()}</b><small>${esc(dateFmt(x, { month: 'long' }))}</small>`;
   $('hmHub').setAttribute('aria-label', 'Back to today');
-  $('hmDial').setAttribute('aria-valuetext', `${fmtDate(d.iso, true)}, ${d.items.length} item${d.items.length === 1 ? '' : 's'}`);
+  if ($('hmDial')) $('hmDial').setAttribute('aria-valuetext', `${fmtDate(d.iso, true)}, ${d.items.length} item${d.items.length === 1 ? '' : 's'}`);
+  if (!$('hmSide')) return;
   const next = Home.days.findIndex((z, i) => i > Home.sel && z.items.length);
   const row = e => `<div class="hm-row"><button class="hm-go" data-hm="${e.k}" data-id="${esc(e.id)}">${homeKey(e.k)}<span class="t">${esc(e.t)}${e.s ? `<small>${esc(e.s)}</small>` : ''}</span><span class="w${e.late ? ' neg' : ''}">${e.late ? (e.k === 'doc' ? 'expired ' : 'due ') + esc(fmtDate(e.iso)) : e.k === 'task' && e.p === 'High' ? 'High' : ''}</span></button>
     ${e.k === 'task' ? `<button class="hm-tick" data-hmdone="${esc(e.id)}"${e.step != null ? ` data-step="${e.step}"` : ''} aria-label="Mark done: ${esc(e.t)}"></button>` : ''}</div>`;
@@ -147,12 +152,13 @@ function homeMoneyData() {
 }
 function homeBack() {
   const D = homeMoneyData(); Home.D = D; if (Home.day > D.nDays) Home.day = 0;
+  const style = HOME_STYLES[homeStyle()];
   const t = todayISO(), max = Math.max(1, ...D.perDay), w = 360 / D.nDays;
   if (Home.day) homeTurn(Home.day - 1, D.nDays);
   const labels = D.perDay.map((v, i) => { const iso = Home.ym + '-' + String(i + 1).padStart(2, '0'), wd = new Date(iso + 'T00:00:00').getDay(); return { n: i + 1, soft: wd === 0 || wd === 6, now: iso === t }; });
   const dial = homeDial(labels, (i, a) => { const v = D.perDay[i]; return v > 0 ? `<path class="hm-spend" d="${homeWedge(86, 86 + Math.max(4, Math.sqrt(v / max) * 78), a - w * .36, a + w * .36)}"/>` : ''; }, Math.max(0, Home.day - 1), 'Spending by day', 'money' + (Home.day ? '' : ' all'));
   return `<div class="hm-bar-top"><button class="hm-nav" data-hmym="-1" aria-label="Previous month">‹</button><b>${esc(monthLong(Home.ym))}</b><button class="hm-nav" data-hmym="1" aria-label="Next month"${Home.ym < isoMonth(new Date()) ? '' : ' disabled'}>›</button><span></span><button class="btn small" id="hmLock">Lock money</button></div>
-    <div class="hm-top"><div class="hm-l">${dial}<p class="hm-note mid">A longer bar means more spent that day (square-root scale).</p></div><section class="hm-side" id="hmSide" aria-live="polite"></section></div>
+    ${style.back ? style.back(D) : `<div class="hm-top"><div class="hm-l">${dial}<p class="hm-note mid">A longer bar means more spent that day (square-root scale).</p></div><section class="hm-side" id="hmSide" aria-live="polite"></section></div>`}
     <div class="hm-pages">${homeCats(D)}${homeMonths()}${homeBalances()}${homeUdhaar()}</div>`;
 }
 function homeMoneySide() {
@@ -160,18 +166,20 @@ function homeMoneySide() {
   const L = Home.day ? D.F.filter(e => e.date === iso && (!Home.cat || (homeSpend(e) && (e.category || 'Other') === Home.cat))) : D.shown.slice().sort((a, b) => (+b.amount || 0) - (+a.amount || 0)).slice(0, 7);
   $('hmHub').innerHTML = `<small>${Home.cat ? esc(Home.cat) : 'Spent'}</small><b class="amt2">${rsShort(sum)}</b><small>${Home.day ? esc(fmtDate(iso)) : 'whole month'}</small>`;
   $('hmHub').setAttribute('aria-label', 'Show the whole month');
-  $('hmDial').setAttribute('aria-valuetext', `${Home.day ? fmtDate(iso, true) : monthLong(Home.ym)}, spent ${rs(sum)}`);
-  $('hmDial').classList.toggle('all', !Home.day);
+  if ($('hmDial')) $('hmDial').setAttribute('aria-valuetext', `${Home.day ? fmtDate(iso, true) : monthLong(Home.ym)}, spent ${rs(sum)}`);
+  if ($('hmDial')) $('hmDial').classList.toggle('all', !Home.day);
+  if (!$('hmSide')) return;
   const word = e => e.kind === 'income' ? 'received' : e.kind === 'transfer' ? 'transfer' : e.kind === 'lent' ? 'udhaar given' : e.kind === 'borrowed' ? 'udhaar taken' : e.category || 'Other';
-  $('hmSide').innerHTML = `<div class="hm-three"><div><small>Received</small><b>${rs(D.M.inc)}</b></div><div><small>Spent</small><b>${rs(D.M.out)}</b></div><div><small>${D.M.net < 0 ? 'Overspent' : 'Left over'}</small><b class="${D.M.net < 0 ? 'neg' : 'pos'}">${rs(Math.abs(D.M.net))}</b></div></div>
+  $('hmSide').innerHTML = `${homeThree(D)}
     <div class="hm-h"><h2>${Home.day ? esc(dateFmt(new Date(iso + 'T00:00:00'), { weekday: 'long', day: 'numeric', month: 'long' })) : Home.cat ? 'Largest in ' + esc(Home.cat) : 'Largest this month'}</h2></div>
     ${L.length ? `<div class="hm-list">${L.map(e => `<div class="hm-row"><button class="hm-go" data-hm="fin" data-id="${esc(e.id)}"><span class="t">${esc(e.desc || e.who || 'No description')}<small>${esc(word(e))}${Home.day ? '' : ', ' + esc(fmtDate(e.date))}</small></span><span class="amt ${e.kind === 'income' ? 'pos' : ''}">${e.kind === 'income' ? '+' : ''}${fmtMoney(e.amount)}</span></button></div>`).join('')}</div>`
       : `<p class="hm-empty">Nothing entered ${Home.day ? 'on this day' : 'for this month'}. Tap + to add an entry.</p>`}`;
 }
+const homeThree = D => `<div class="hm-three"><div><small>Received</small><b>${rs(D.M.inc)}</b></div><div><small>Spent</small><b>${rs(D.M.out)}</b></div><div><small>${D.M.net < 0 ? 'Overspent' : 'Left over'}</small><b class="${D.M.net < 0 ? 'neg' : 'pos'}">${rs(Math.abs(D.M.net))}</b></div></div>`;
 function homeCats(D) {
   const max = D.cats.length ? D.cats[0][1] : 0;
   return `<section class="hm-page"><h2>Where it went</h2>${D.cats.length ? `${D.cats.map(([c, v]) => `<button class="hm-meter${Home.cat === c ? ' on' : ''}" data-hmcat="${esc(c)}" aria-pressed="${Home.cat === c}"><span>${esc(c)}</span>${homeBar(v, max)}<b>${rs(v)}</b></button>`).join('')}
-    ${Home.cat ? '<button class="linkbtn" data-hmcat="">Show every category</button>' : '<p class="hm-note">Tap one to see only its days on the dial.</p>'}` : '<p class="hm-empty">No spending in this month.</p>'}</section>`;
+    ${Home.cat ? '<button class="linkbtn" data-hmcat="">Show every category</button>' : '<p class="hm-note">Tap one to see only its spending.</p>'}` : '<p class="hm-empty">No spending in this month.</p>'}</section>`;
 }
 function homeMonths() {
   const cur = isoMonth(new Date()), ms = Array.from({ length: 6 }, (_, i) => monthAdd(cur, i - 5)), G = {};
@@ -196,11 +204,12 @@ function homeUdhaar() {
 }
 
 /* ---------- opening and closing the back ---------- */
+function homeFlip() { const d = $('hmDial') || document.querySelector('#homeBody .hm-face'); if (d) d.classList.add('turn'); }
 function homeMoneyOpen() {
   if (!finUnlocked()) return;
   Object.assign(Home, { money: true, ym: isoMonth(new Date()), day: 0, cat: null });
   if (currentTab !== 'home') showTab('home'); else renderHome();
-  const d = $('hmDial'); if (d) d.classList.add('turn');
+  homeFlip();
   $('main').scrollTop = 0;
 }
 /* Money locked, or Home left: forget what was shown and wipe it from the page */
@@ -209,7 +218,7 @@ function homeMoneyClose() {
   Object.assign(Home, { money: false, ym: null, day: 0, cat: null, D: null });
   if (!was) return;
   $('homeBody').innerHTML = '';
-  if (currentTab === 'home') { renderHome(); const d = $('hmDial'); if (d) d.classList.add('turn'); }
+  if (currentTab === 'home') { renderHome(); homeFlip(); }
 }
 function homeGate() {
   if (window.GHOST) { ghostCrash(true); return; }
@@ -230,11 +239,14 @@ function renderHome() {
   const box = $('homeBody'); if (!box) return;
   if (Home.money && !finUnlocked()) Home.money = false;
   if (homeMoneyOk()) { box.innerHTML = homeBack(); homeMoneySide(); } else { box.innerHTML = homeFront(); homeSide(); }
+  homeMarkSel(homeMoneyOk() ? Home.day - 1 : Home.sel); if ($('hmTown')) homeTownScroll();
   box.insertAdjacentHTML('beforeend', '<div class="hm-tip" id="hmTip" role="tooltip"></div>');
 }
 /* move the hand without redrawing the dial, so it is seen to turn */
 function homeSelect() {
   const money = homeMoneyOk(), n = money ? Home.D.nDays : HOME_DAYS, i = money ? Home.day - 1 : Home.sel;
+  if (homeStyle() === 'planner') { renderHome(); return; }
+  if (homeStyle() !== 'dial') { homeMarkSel(i); if (money) homeMoneySide(); else homeSide(); return; }
   if (i >= 0) homeTurn(i, n);
   $('hmHand').style.transform = `rotate(${Home.ang}deg)`; $('hmDial').setAttribute('aria-valuenow', Math.max(1, i + 1));
   if (money) homeMoneySide(); else homeSide();
@@ -270,7 +282,8 @@ function homeAt(e) {   // which day of the dial is under the pointer (-1: none)
   box.addEventListener('click', e => {
     const i = homeAt(e); if (i >= 0) { homePick(i); return; }
     const b = e.target.closest('button'); if (!b) return;
-    const d = b.dataset, seg = s => { setPref('moneySeg', s); showTab('money'); };
+    const d = b.dataset; if (d.hmi != null) { homePick(+d.hmi); return; }
+    const seg = s => { setPref('moneySeg', s); showTab('money'); };
     if (b.id === 'hmHub') homeHubTap();
     else if (b.id === 'hmLock') lockFinance();
     else if (d.hmdone) { if (d.step != null) toggleStep(d.hmdone + '|' + d.step); else completeWithUndo(d.hmdone); }
@@ -280,6 +293,7 @@ function homeAt(e) {   // which day of the dial is under the pointer (-1: none)
     else if (d.hm === 'note') previewNote(d.id);
     else if (d.hm === 'fin') openFin(d.id);
     else if (d.hmstep) homePick(Math.min(HOME_DAYS - 1, Math.max(0, Home.sel + +d.hmstep)));
+    else if (d.hmweek) homePick(+d.hmweek * 7);
     else if (d.hmday) homePick(+d.hmday);
     else if (d.hmmonth) { Home.month = d.hmmonth; renderHome(); }
     else if (d.hmtab) showTab(d.hmtab);
