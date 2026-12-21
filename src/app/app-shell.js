@@ -2,11 +2,12 @@
    APP — tabs, search, privacy (decoy + private section), settings, import, boot
    ======================================================================== */
 let currentTab = 'tasks';
-const TAB_SCREENS = { tasks: 'scr-tasks', notes: 'scr-notes', dates: 'scr-dates', docs: 'scr-docs', money: 'scr-money' };
+const TAB_SCREENS = { home: 'scr-home', tasks: 'scr-tasks', notes: 'scr-notes', dates: 'scr-dates', docs: 'scr-docs', money: 'scr-money' };
 function showTab(tab) {
   if (tab === 'money' && !finUnlocked()) tab = 'tasks';
   if (currentTab !== tab) $('main').scrollTop = 0;
   currentTab = tab;
+  if (tab !== 'home') homeMoneyClose();                               // v2.40: leaving Home closes its Money side
   if (tab !== 'money') setPref('lastTab', tab);
   Object.entries(TAB_SCREENS).forEach(([k, id]) => $(id).classList.toggle('on', k === tab));
   document.documentElement.classList.toggle('on-money', tab === 'money');
@@ -23,7 +24,8 @@ function renderAll() {
   const n = new Date();
   $('todayLbl').textContent = n.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
   updateDateBadge();
-  if (currentTab === 'tasks') renderTasks();
+  if (currentTab === 'home') renderHome();
+  else if (currentTab === 'tasks') renderTasks();
   else if (currentTab === 'notes') renderNotes();
   else if (currentTab === 'dates') renderDatesTab();
   else if (currentTab === 'docs') renderDocs();
@@ -256,6 +258,7 @@ function afterFinanceUnlock() {
   showTab('money');
 }
 function onFinanceLocked(silent) {
+  homeMoneyClose();                                                    // v2.40: the dashboard's Money side is wiped
   if (typeof cardLock === 'function') cardLock(true);                   // v2.29
   ['stmBody', 'ulBody', 'tbBody'].forEach(id => { if ($(id)) $(id).innerHTML = ''; });   // v2.25
   if ($('vtBody')) $('vtBody').innerHTML = ''; if ($('docVault')) $('docVault').innerHTML = '';   // v2.23: nothing readable left on screen

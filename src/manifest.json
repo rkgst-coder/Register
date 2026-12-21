@@ -65,6 +65,7 @@
   "sync/compare-with-sheet.js",
   "money/month-summary.js",
   "money/udhaar-payments-fund-link.js",
-  "money/scale-amounts.js"
+  "money/scale-amounts.js",
+  "app/home.js"
  ]
 }
